@@ -242,7 +242,7 @@ npm run build:lexicon
 npm run build:model  # rebuild the word list and the 4-gram model
 ```
 
-Rules for the code are in `CLAUDE.md`: strict TypeScript with no `any`, no comments (clear names instead; explanations go here), no UI libraries, no network requests at run time.
+How it was designed, researched and measured is in `docs/DESIGN.md`. Rules for the code are in `CLAUDE.md`: strict TypeScript with no `any`, no comments (clear names instead; explanations go here), no UI libraries, no network requests at run time.
 
 ## Folder layout
 
