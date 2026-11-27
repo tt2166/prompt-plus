@@ -8,4 +8,4 @@ Thank you for helping.
 4. Run `npm run check` and `npm run build` before you open a pull request, and try the change on the example page (`npm run dev`), with a keyboard too.
 5. Describe what changed and why in the pull request, in plain words.
 
-New tag kinds, pictures or wardrobes belong in a preset, not in `src/core/` or `src/controls/`.
+New extension kinds, pictures or wardrobes belong in a preset, not in `src/core/` or `src/controls/`.

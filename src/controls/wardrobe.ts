@@ -1,4 +1,4 @@
-import { tagSticker } from '../core/art.js';
+import { badgeSticker } from '../core/art.js';
 import type { Garment, Pieces, Slot, Wardrobe } from '../types.js';
 import { el } from '../core/dom.js';
 import { sentenceCase } from '../core/text.js';
@@ -44,20 +44,20 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
   let spareBottom: string | null = wearing.bottom;
   let committed = value;
   let wheels: ReadonlyArray<Wheel> = [];
-  const closet = el('div', 'ppb-wardrobe__wheels');
+  const closet = el('div', 'pp-wardrobe__wheels');
 
   const ownerKind = kind.follows ? catalog.kindOf(kind.follows) : undefined;
   const people = (ownerKind?.options ?? []).filter((option) => wardrobe.wearers.includes(option.value)).map((option) => {
-    const person = el('button', 'ppb-wardrobe__person', { type: 'button', role: 'radio', 'data-value': option.value, title: `${option.label}’s wardrobe` }, [
-      el('span', 'ppb-wardrobe__face', { 'aria-hidden': 'true' }, [tagSticker(catalog, ownerKind?.id ?? '', option.value, null)]),
-      el('span', 'ppb-wardrobe__who', undefined, [option.label]),
+    const person = el('button', 'pp-wardrobe__person', { type: 'button', role: 'radio', 'data-value': option.value, title: `${option.label}’s wardrobe` }, [
+      el('span', 'pp-wardrobe__face', { 'aria-hidden': 'true' }, [badgeSticker(catalog, ownerKind?.id ?? '', option.value, null)]),
+      el('span', 'pp-wardrobe__who', undefined, [option.label]),
     ]);
     person.addEventListener('click', () => change(wearerOf(option.value)));
     return person;
   });
 
   const chips = wardrobe.sets.map((set) => {
-    const chip = el('button', 'ppb-wardrobe__set', { type: 'button', role: 'radio' }, [sentenceCase(catalog.labelOf(kind.id, set))]);
+    const chip = el('button', 'pp-wardrobe__set', { type: 'button', role: 'radio' }, [sentenceCase(catalog.labelOf(kind.id, set))]);
     chip.addEventListener('click', () => {
       put(setPieces(set, who));
       for (const wheel of wheels) settleOn(wheel, true);
@@ -102,7 +102,7 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     wheel.track.style.transform = `translate3d(${(-position).toFixed(2)}px,0,0)`;
     const cell = cellOf(wheel);
     wheel.items.forEach((item, index) => {
-      item.style.setProperty('--ppb-far', Math.min(2, Math.abs(index * cell - position) / cell).toFixed(3));
+      item.style.setProperty('--pp-far', Math.min(2, Math.abs(index * cell - position) / cell).toFixed(3));
     });
   }
 
@@ -278,14 +278,14 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
 
   function wheelFor(slot: Slot): Wheel {
     const rack = rackOf(who, slot);
-    const items = rack.map((garment) => el('button', 'ppb-wardrobe__item', { type: 'button', role: 'option', tabindex: -1, 'aria-label': sentenceCase(garment.name), title: sentenceCase(garment.name) }, [wardrobe.garmentArt(garment, 'ppb-wardrobe__art')]));
+    const items = rack.map((garment) => el('button', 'pp-wardrobe__item', { type: 'button', role: 'option', tabindex: -1, 'aria-label': sentenceCase(garment.name), title: sentenceCase(garment.name) }, [wardrobe.garmentArt(garment, 'pp-wardrobe__art')]));
     rack.forEach((garment, index) => {
-      void wardrobe.garmentTextured?.(garment, SLOT_SIZES[slot], 'ppb-wardrobe__art').then((textured) => {
+      void wardrobe.garmentTextured?.(garment, SLOT_SIZES[slot], 'pp-wardrobe__art').then((textured) => {
         if (textured) items[index]?.replaceChildren(textured);
       });
     });
-    const track = el('div', 'ppb-wardrobe__track', undefined, items);
-    const wheel: Wheel = { slot, rack, items, track, position: 0, frame: null, target: null, el: el('div', 'ppb-wardrobe__wheel', { role: 'listbox', tabindex: 0, 'aria-label': SLOT_NAMES[slot], 'aria-orientation': 'horizontal', 'data-slot': slot }, [track]) };
+    const track = el('div', 'pp-wardrobe__track', undefined, items);
+    const wheel: Wheel = { slot, rack, items, track, position: 0, frame: null, target: null, el: el('div', 'pp-wardrobe__wheel', { role: 'listbox', tabindex: 0, 'aria-label': SLOT_NAMES[slot], 'aria-orientation': 'horizontal', 'data-slot': slot }, [track]) };
     items.forEach((item, index) => item.addEventListener('click', () => {
       if (wheel.el.dataset['dragged'] !== 'true') choose(wheel, index);
     }));
@@ -327,11 +327,11 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     commit();
   }
 
-  const cast = el('div', 'ppb-wardrobe__people', { role: 'radiogroup', 'aria-label': 'Whose wardrobe' }, people);
+  const cast = el('div', 'pp-wardrobe__people', { role: 'radiogroup', 'aria-label': 'Whose wardrobe' }, people);
   cast.addEventListener('keydown', (event) => rove(people, event, 'ArrowLeft', 'ArrowRight'));
-  const presets = el('div', 'ppb-wardrobe__sets', { role: 'radiogroup', 'aria-label': 'Outfits' }, chips);
+  const presets = el('div', 'pp-wardrobe__sets', { role: 'radiogroup', 'aria-label': 'Outfits' }, chips);
   presets.addEventListener('keydown', (event) => rove(chips, event, 'ArrowLeft', 'ArrowRight'));
-  const root = el('div', 'ppb-wardrobe', undefined, [cast, closet, presets]);
+  const root = el('div', 'pp-wardrobe', undefined, [cast, closet, presets]);
 
   wheels = wardrobe.slots.map(wheelFor);
   closet.replaceChildren(...wheels.map((wheel) => wheel.el));

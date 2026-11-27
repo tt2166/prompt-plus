@@ -16,25 +16,25 @@ export const stackControl: Control = ({ kind, value, pick }) => {
     const count = Number(option.value) || 1;
     const photos = Array.from({ length: count }, (_, index) => {
       const [sky, ground] = PHOTOS[index % PHOTOS.length] ?? ['#9ec9f5', '#8fcf8a'];
-      const photo = el('span', 'ppb-stack__photo', { 'aria-hidden': 'true' }, [el('span', 'ppb-stack__picture', { 'data-order': index })]);
-      photo.style.setProperty('--ppb-i', String(index - (count - 1) / 2));
-      photo.style.setProperty('--ppb-order', String(index));
-      photo.style.setProperty('--ppb-sky', sky);
-      photo.style.setProperty('--ppb-ground', ground);
+      const photo = el('span', 'pp-stack__photo', { 'aria-hidden': 'true' }, [el('span', 'pp-stack__picture', { 'data-order': index })]);
+      photo.style.setProperty('--pp-i', String(index - (count - 1) / 2));
+      photo.style.setProperty('--pp-order', String(index));
+      photo.style.setProperty('--pp-sky', sky);
+      photo.style.setProperty('--pp-ground', ground);
       return photo;
     });
-    const button = el('button', 'ppb-stack__option', { type: 'button', role: 'radio', 'aria-checked': String(option.value === value), 'aria-label': `${option.label}. ${option.note}`, title: option.note, 'data-value': option.value }, [
-      el('span', 'ppb-stack__pile', undefined, photos),
-      el('span', 'ppb-stack__label', undefined, [sentenceCase(option.label)]),
+    const button = el('button', 'pp-stack__option', { type: 'button', role: 'radio', 'aria-checked': String(option.value === value), 'aria-label': `${option.label}. ${option.note}`, title: option.note, 'data-value': option.value }, [
+      el('span', 'pp-stack__pile', undefined, photos),
+      el('span', 'pp-stack__label', undefined, [sentenceCase(option.label)]),
     ]);
     button.addEventListener('click', () => pick(option.value));
     return button;
   });
-  const piles = el('div', 'ppb-stack__piles', { role: 'radiogroup', 'aria-label': kind.title }, options);
-  const root = el('div', 'ppb-stack', undefined, [el('div', 'ppb-stack__stage', undefined, [piles])]);
-  void paintedPlaces('ppb-stack__painting').then((paint) => {
+  const piles = el('div', 'pp-stack__piles', { role: 'radiogroup', 'aria-label': kind.title }, options);
+  const root = el('div', 'pp-stack', undefined, [el('div', 'pp-stack__stage', undefined, [piles])]);
+  void paintedPlaces('pp-stack__painting').then((paint) => {
     if (!paint) return;
-    for (const picture of root.querySelectorAll<HTMLElement>('.ppb-stack__picture')) {
+    for (const picture of root.querySelectorAll<HTMLElement>('.pp-stack__picture')) {
       const painting = paint(PLACES[Number(picture.dataset['order'] ?? 0) % PLACES.length] ?? 'house');
       if (painting) picture.replaceChildren(painting);
     }

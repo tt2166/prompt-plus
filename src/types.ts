@@ -1,28 +1,28 @@
 export type ControlId = 'frames' | 'menu' | 'polaroids' | 'postcards' | 'slider' | 'stack' | 'tiles' | 'wardrobe';
 
-export type TagRole = 'intent' | 'tag' | 'setting';
+export type ExtensionRole = 'intent' | 'extension' | 'setting';
 
-export interface TagOption {
+export interface ExtensionOption {
   readonly value: string;
   readonly label: string;
   readonly note: string;
   readonly aliases: ReadonlyArray<string>;
 }
 
-export interface TagCondition {
+export interface ExtensionCondition {
   readonly kind: string;
   readonly value: string;
 }
 
-export interface TagKind {
+export interface ExtensionKind {
   readonly id: string;
-  readonly role: TagRole;
+  readonly role: ExtensionRole;
   readonly title: string;
   readonly hint: string;
   readonly control: ControlId;
-  readonly options: ReadonlyArray<TagOption>;
+  readonly options: ReadonlyArray<ExtensionOption>;
   readonly follows?: string;
-  readonly onlyWith?: TagCondition;
+  readonly onlyWith?: ExtensionCondition;
 }
 
 export interface ArtProvider {
@@ -68,7 +68,7 @@ export interface Wardrobe {
 }
 
 export interface Preset {
-  readonly kinds: ReadonlyArray<TagKind>;
+  readonly kinds: ReadonlyArray<ExtensionKind>;
   readonly prompt?: string;
   readonly corpus?: ReadonlyArray<string>;
   readonly art?: ArtProvider;

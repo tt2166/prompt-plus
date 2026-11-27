@@ -6,7 +6,7 @@ const here = import.meta.dirname;
 const external = [/^@milkdown\//, /^remark-directive/, /^@willwade\/ppmpredictor/, /^p5\.brush/];
 
 const copyStyles = (): Plugin => ({
-  name: 'ppb-copy-styles',
+  name: 'pp-copy-styles',
   apply: 'build',
   closeBundle() {
     mkdirSync(resolve(here, 'dist'), { recursive: true });

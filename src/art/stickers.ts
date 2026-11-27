@@ -1,6 +1,6 @@
 import { art } from '../core/dom.js';
 
-export const dieCut = (shapes: string): string => `<g class="ppb-art__cut">${shapes.replace(/ class="[^"]*"/g, '')}</g><g>${shapes}</g>`;
+export const dieCut = (shapes: string): string => `<g class="pp-art__cut">${shapes.replace(/ class="[^"]*"/g, '')}</g><g>${shapes}</g>`;
 
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315].map((angle) => `<rect class="a-orange" x="10.9" y="0.6" width="2.2" height="4.4" rx="1.1" transform="rotate(${angle} 12 12)"/>`).join('');
 
@@ -29,7 +29,7 @@ const KIND_SHAPES: Readonly<Record<string, string>> = {
 };
 
 export function kindSticker(kind: string): SVGSVGElement {
-  return art(dieCut(KIND_SHAPES[kind] ?? KIND_SHAPES['intent'] ?? ''), 'ppb-art', '-3 -3 30 30');
+  return art(dieCut(KIND_SHAPES[kind] ?? KIND_SHAPES['intent'] ?? ''), 'pp-art', '-3 -3 30 30');
 }
 
 export const GLYPHS = {
@@ -46,6 +46,6 @@ export const GLYPHS = {
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>',
 } as const;
 
-export function glyph(name: keyof typeof GLYPHS, className = 'ppb-glyph'): SVGSVGElement {
+export function glyph(name: keyof typeof GLYPHS, className = 'pp-glyph'): SVGSVGElement {
   return art(GLYPHS[name], className);
 }

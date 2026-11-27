@@ -23,20 +23,20 @@ export const framesControl: Control = ({ kind, value, pick }) => {
 
   const scene = lightScene();
   scene.paint(MORNING);
-  const grid = el('span', 'ppb-frames__grid');
-  const window_ = el('span', 'ppb-frames__window', undefined, [
+  const grid = el('span', 'pp-frames__grid');
+  const window_ = el('span', 'pp-frames__window', undefined, [
     grid,
-    ...['tl', 'tr', 'bl', 'br'].map((corner) => el('span', 'ppb-frames__corner', { 'data-corner': corner })),
+    ...['tl', 'tr', 'bl', 'br'].map((corner) => el('span', 'pp-frames__corner', { 'data-corner': corner })),
   ]);
-  const stage = el('div', 'ppb-frames__stage', { 'aria-hidden': 'true' }, [scene.el, window_]);
+  const stage = el('div', 'pp-frames__stage', { 'aria-hidden': 'true' }, [scene.el, window_]);
   const chips = options.map((option, index) => {
     const [across = 1, down = 1] = option.value.split(':').map(Number);
-    const shape = el('span', 'ppb-frames__shape', { 'aria-hidden': 'true' });
-    shape.style.setProperty('--ppb-shape-w', `${((SHAPE * across) / Math.max(across, down)).toFixed(1)}px`);
-    shape.style.setProperty('--ppb-shape-h', `${((SHAPE * down) / Math.max(across, down)).toFixed(1)}px`);
-    const chip = el('button', 'ppb-frames__chip', { type: 'button', role: 'radio', 'aria-checked': String(index === chosen), 'aria-label': `${option.label}, ${option.note}`, title: sentenceCase(option.note), 'data-value': option.value }, [
-      el('span', 'ppb-frames__well', undefined, [shape]),
-      el('span', 'ppb-frames__label', undefined, [option.label]),
+    const shape = el('span', 'pp-frames__shape', { 'aria-hidden': 'true' });
+    shape.style.setProperty('--pp-shape-w', `${((SHAPE * across) / Math.max(across, down)).toFixed(1)}px`);
+    shape.style.setProperty('--pp-shape-h', `${((SHAPE * down) / Math.max(across, down)).toFixed(1)}px`);
+    const chip = el('button', 'pp-frames__chip', { type: 'button', role: 'radio', 'aria-checked': String(index === chosen), 'aria-label': `${option.label}, ${option.note}`, title: sentenceCase(option.note), 'data-value': option.value }, [
+      el('span', 'pp-frames__well', undefined, [shape]),
+      el('span', 'pp-frames__label', undefined, [option.label]),
     ]);
     chip.addEventListener('pointerenter', () => glide(index));
     chip.addEventListener('focus', () => glide(index));
@@ -47,10 +47,10 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     });
     return chip;
   });
-  const row = el('div', 'ppb-frames__row', { role: 'radiogroup', 'aria-label': kind.title }, chips);
+  const row = el('div', 'pp-frames__row', { role: 'radiogroup', 'aria-label': kind.title }, chips);
   row.addEventListener('keydown', (event) => rove(chips, event, 'ArrowLeft', 'ArrowRight'));
   row.addEventListener('pointerleave', () => glide(chosen));
-  const root = el('div', 'ppb-frames', undefined, [stage, row]);
+  const root = el('div', 'pp-frames', undefined, [stage, row]);
 
   let position = chosen;
   let frame = 0;
@@ -64,8 +64,8 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     const roomWide = (room.width || 316) - ROOM * 2;
     const roomTall = (room.height || 178) - ROOM * 2;
     const wide = Math.min(roomWide, roomTall * shape);
-    window_.style.setProperty('--ppb-window-w', `${wide.toFixed(1)}px`);
-    window_.style.setProperty('--ppb-window-h', `${(wide / shape).toFixed(1)}px`);
+    window_.style.setProperty('--pp-window-w', `${wide.toFixed(1)}px`);
+    window_.style.setProperty('--pp-window-h', `${(wide / shape).toFixed(1)}px`);
   };
 
   const commit = (index: number): void => {

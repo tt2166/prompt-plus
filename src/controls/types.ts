@@ -1,9 +1,9 @@
 import type { Catalog } from '../core/catalog.js';
-import type { TagKind } from '../types.js';
+import type { ExtensionKind } from '../types.js';
 
 export interface ControlContext {
   readonly catalog: Catalog;
-  readonly kind: TagKind;
+  readonly kind: ExtensionKind;
   readonly value: string;
   readonly pick: (value: string, options?: { readonly keepOpen?: boolean }) => void;
   readonly owner?: string | undefined;

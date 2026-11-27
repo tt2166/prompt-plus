@@ -23,7 +23,7 @@ export function paintedScene(masks: Masks): PaintedScene | null {
   const sharpness = Math.min(SHARPEST, Math.max(1, window.devicePixelRatio || 1)) * 1.07;
   el.width = Math.round(WIDTH * sharpness);
   el.height = Math.round((HEIGHT - TOP) * sharpness);
-  el.className = 'ppb-light__picture';
+  el.className = 'pp-light__picture';
   const context = el.getContext('2d');
   if (!context) return null;
   const layers = layersOf(masks);

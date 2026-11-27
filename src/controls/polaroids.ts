@@ -22,28 +22,28 @@ function powerAt(pointer: number, card: DOMRect): number {
 export const polaroidsControl: Control = ({ catalog, kind, value, pick }) => {
   const photos = kind.options.map((option) => {
     const flat = optionPortrait(catalog, kind.id, option.value);
-    const picture = el('span', 'ppb-polaroids__picture', undefined, [flat]);
-    void texturedPortrait(flat, option.value, PICTURE_SIZE, 'ppb-polaroids__texture').then((textured) => {
+    const picture = el('span', 'pp-polaroids__picture', undefined, [flat]);
+    void texturedPortrait(flat, option.value, PICTURE_SIZE, 'pp-polaroids__texture').then((textured) => {
       if (!textured) return;
       raggedEdge(textured, PORTRAIT_SIZE);
       picture.replaceChildren(textured);
       picture.dataset['state'] = 'textured';
     });
-    const photo = el('button', 'ppb-polaroids__photo', { type: 'button', role: 'radio', 'aria-checked': String(option.value === value), title: option.note, 'data-value': option.value }, [
+    const photo = el('button', 'pp-polaroids__photo', { type: 'button', role: 'radio', 'aria-checked': String(option.value === value), title: option.note, 'data-value': option.value }, [
       picture,
-      el('span', 'ppb-polaroids__name', undefined, [sentenceCase(option.label)]),
+      el('span', 'pp-polaroids__name', undefined, [sentenceCase(option.label)]),
     ]);
     photo.addEventListener('click', () => pick(option.value));
     return photo;
   });
-  const root = el('div', 'ppb-polaroids', { role: 'radiogroup', 'aria-label': kind.title }, photos);
+  const root = el('div', 'pp-polaroids', { role: 'radiogroup', 'aria-label': kind.title }, photos);
   root.addEventListener('keydown', (event) => rove(photos, event, 'ArrowLeft', 'ArrowRight'));
   const wave = (pointer: number | null): void => {
     if (pointer === null) delete root.dataset['pointer'];
     else root.dataset['pointer'] = 'in';
     for (const photo of photos) {
-      if (pointer === null) photo.style.removeProperty('--ppb-power');
-      else photo.style.setProperty('--ppb-power', powerAt(pointer, photo.getBoundingClientRect()).toFixed(3));
+      if (pointer === null) photo.style.removeProperty('--pp-power');
+      else photo.style.setProperty('--pp-power', powerAt(pointer, photo.getBoundingClientRect()).toFixed(3));
     }
   };
   if (window.matchMedia(WAVE_MEDIA).matches) {

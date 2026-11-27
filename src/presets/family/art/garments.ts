@@ -16,7 +16,7 @@ export function garmentArt(item: Garment, className: string): SVGSVGElement {
 }
 
 export function garmentSticker(item: Garment): SVGSVGElement {
-  return art(dieCut(drawn(item)), 'ppb-art ppb-art--garment', '-7.5 -7.5 75 75');
+  return art(dieCut(drawn(item)), 'pp-art pp-art--garment', '-7.5 -7.5 75 75');
 }
 
 const GRAINS = 0.55;

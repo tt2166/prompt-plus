@@ -43,6 +43,6 @@ export function raggedEdge(element: HTMLElement, size: number): void {
   if (!masks.has(size)) masks.set(size, raggedMask(size));
   const mask = masks.get(size);
   if (!mask) return;
-  element.style.setProperty('--ppb-ragged', `url("${mask}")`);
+  element.style.setProperty('--pp-ragged', `url("${mask}")`);
   element.dataset['edge'] = 'ragged';
 }

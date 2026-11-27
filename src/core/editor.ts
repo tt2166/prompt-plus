@@ -13,13 +13,13 @@ import directive from 'remark-directive';
 
 import { glyph } from '../art/stickers.js';
 import { CONTROLS } from '../controls/index.js';
-import { tagSticker } from './art.js';
+import { badgeSticker } from './art.js';
 import type { Catalog } from './catalog.js';
 import { Completer } from './complete.js';
 import { centreArt, el } from './dom.js';
-import type { Layer } from './layer.js';
+import type { PopoverLayer } from './popover-layer.js';
 import { acceptSuggestion, predictPlugin, takenKinds, type Grammar } from './predict.js';
-import { BLOCK_BOUNDARY } from './search.js';
+import { BADGE_BOUNDARY } from './search.js';
 import { startsSentence } from './text.js';
 
 export interface Automation {
@@ -27,7 +27,7 @@ export interface Automation {
   type(text: string): void;
   accept(): boolean;
   open(kind: string, nth?: number): HTMLElement | null;
-  tag(kind: string, nth?: number): HTMLElement | null;
+  badge(kind: string, nth?: number): HTMLElement | null;
 }
 
 export interface PromptEngine {
@@ -42,7 +42,7 @@ export interface PromptEngine {
 
 export interface EngineOptions {
   readonly host: HTMLElement;
-  readonly layer: Layer;
+  readonly layer: PopoverLayer;
   readonly grammar: Grammar;
   readonly corpus: ReadonlyArray<string>;
   readonly markdown: string;
@@ -59,8 +59,8 @@ interface MarkdownNode {
   children?: MarkdownNode[];
 }
 
-const NODE_NAME = 'promptBlock';
-const REFRESH = 'ppb:refresh';
+const NODE_NAME = 'promptExtension';
+const REFRESH = 'pp:refresh';
 
 const plainText = (markdown: string): string => markdown.replace(/:[a-z]+\[([^\]]*)\](\{[^}]*\})?/g, '$1').replace(/[#*_>`\\]/g, ' ');
 
@@ -86,13 +86,13 @@ function keepUnknownDirectivesAsText(node: MarkdownNode, catalog: Catalog): void
   node.children = [{ type: 'text', value: `${colons}${source}` }];
 }
 
-const directiveSyntax = $remark('ppbDirective', () => directive);
+const directiveSyntax = $remark('ppDirective', () => directive);
 
 function plainUnknownDirectives(catalog: Catalog) {
-  return $remark('ppbPlainDirectives', () => () => (tree: MarkdownNode) => keepUnknownDirectivesAsText(tree, catalog));
+  return $remark('ppPlainDirectives', () => () => (tree: MarkdownNode) => keepUnknownDirectivesAsText(tree, catalog));
 }
 
-function blockNodeFor(catalog: Catalog) {
+function extensionNodeFor(catalog: Catalog) {
   return $node(NODE_NAME, () => ({
   group: 'inline',
   inline: true,
@@ -102,11 +102,11 @@ function blockNodeFor(catalog: Catalog) {
   attrs: { kind: { default: '' }, value: { default: '' }, owner: { default: '' } },
   parseDOM: [
     {
-      tag: 'span[data-ppb-kind]',
-      getAttrs: (dom) => (dom instanceof HTMLElement ? { kind: dom.dataset.ppbKind ?? '', value: dom.dataset.ppbValue ?? '', owner: dom.dataset.ppbOwner ?? '' } : false),
+      tag: 'span[data-pp-kind]',
+      getAttrs: (dom) => (dom instanceof HTMLElement ? { kind: dom.dataset.ppKind ?? '', value: dom.dataset.ppValue ?? '', owner: dom.dataset.ppOwner ?? '' } : false),
     },
   ],
-  toDOM: (node) => ['span', { 'data-ppb-kind': String(node.attrs.kind), 'data-ppb-value': String(node.attrs.value), 'data-ppb-owner': String(node.attrs.owner) }, catalog.labelOf(String(node.attrs.kind), String(node.attrs.value))],
+  toDOM: (node) => ['span', { 'data-pp-kind': String(node.attrs.kind), 'data-pp-value': String(node.attrs.value), 'data-pp-owner': String(node.attrs.owner) }, catalog.labelOf(String(node.attrs.kind), String(node.attrs.value))],
   parseMarkdown: {
     match: (node) => node.type === 'textDirective' && typeof node.name === 'string' && catalog.isKind(node.name),
     runner: (state, node, type) => {
@@ -130,9 +130,9 @@ function blockNodeFor(catalog: Catalog) {
   }));
 }
 
-type BlockNode = ReturnType<typeof blockNodeFor>;
+type ExtensionNode = ReturnType<typeof extensionNodeFor>;
 
-function ownerTagBefore(doc: ProseNode, pos: number, ownerKind: string): { readonly at: number; readonly value: string } | undefined {
+function ownerBefore(doc: ProseNode, pos: number, ownerKind: string): { readonly at: number; readonly value: string } | undefined {
   let nearest: { readonly at: number; readonly value: string } | undefined;
   doc.descendants((child, at) => {
     if (at >= pos) return false;
@@ -144,10 +144,10 @@ function ownerTagBefore(doc: ProseNode, pos: number, ownerKind: string): { reado
 
 function ownerFor(doc: ProseNode, node: ProseNode, pos: number, follows: string | undefined): string | undefined {
   if (!follows) return undefined;
-  return String(node.attrs.owner) || ownerTagBefore(doc, pos, follows)?.value;
+  return String(node.attrs.owner) || ownerBefore(doc, pos, follows)?.value;
 }
 
-function openControl(catalog: Catalog, view: EditorView, layer: Layer, pos: number): void {
+function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, pos: number): void {
   const node = view.state.doc.nodeAt(pos);
   const dom = view.nodeDOM(pos);
   const kind = node ? catalog.kindOf(String(node.attrs.kind)) : undefined;
@@ -169,8 +169,8 @@ function openControl(catalog: Catalog, view: EditorView, layer: Layer, pos: numb
     owner: ownerFor(view.state.doc, node, pos, kind.follows),
     setOwner: (owner) => {
       const at = here();
-      const tag = at === null ? null : view.state.doc.nodeAt(at);
-      if (at !== null && tag) view.dispatch(view.state.tr.setNodeMarkup(at, undefined, { ...tag.attrs, owner }));
+      const extension = at === null ? null : view.state.doc.nodeAt(at);
+      if (at !== null && extension) view.dispatch(view.state.tr.setNodeMarkup(at, undefined, { ...extension.attrs, owner }));
     },
     pick: (value, options) => {
       const at = here();
@@ -194,7 +194,7 @@ function openControl(catalog: Catalog, view: EditorView, layer: Layer, pos: numb
     const at = here();
     if (at === null) return;
     event.preventDefault();
-    removeTag(view, at);
+    removeExtension(view, at);
     layer.close();
     view.focus();
   });
@@ -211,26 +211,26 @@ function openControl(catalog: Catalog, view: EditorView, layer: Layer, pos: numb
   if (layer.quiet && document.activeElement instanceof HTMLElement && layer.el.contains(document.activeElement)) document.activeElement.blur();
 }
 
-function removeTag(view: EditorView, pos: number): void {
+function removeExtension(view: EditorView, pos: number): void {
   const node = view.state.doc.nodeAt(pos);
   if (node?.type.name !== NODE_NAME) return;
   const doc = view.state.doc;
   let from = pos;
   let to = pos + node.nodeSize;
-  const before = doc.textBetween(Math.max(0, from - 1), from, undefined, BLOCK_BOUNDARY);
-  const after = doc.textBetween(to, Math.min(doc.content.size, to + 1), undefined, BLOCK_BOUNDARY);
+  const before = doc.textBetween(Math.max(0, from - 1), from, undefined, BADGE_BOUNDARY);
+  const after = doc.textBetween(to, Math.min(doc.content.size, to + 1), undefined, BADGE_BOUNDARY);
   if (before === ' ' && (after === ' ' || after === '' || /[.,;:!?]/.test(after))) from -= 1;
   else if (after === ' ' && before === '') to += 1;
   const tr = view.state.tr.delete(from, to);
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, Math.min(from, tr.doc.content.size))));
 }
 
-function blockView(catalog: Catalog, blockNode: BlockNode, layer: Layer) {
-  return $view(blockNode, () => (initial, view, getPos) => {
+function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: PopoverLayer) {
+  return $view(extensionNode, () => (initial, view, getPos) => {
     let node: ProseNode = initial;
-    const label = el('span', 'ppb-block__label');
-    const sticker = el('span', 'ppb-block__sticker');
-    const dom = el('span', 'ppb-block', { contenteditable: 'false', role: 'button', 'aria-haspopup': 'dialog' }, [sticker, label, glyph('chevron', 'ppb-glyph ppb-block__more')]);
+    const label = el('span', 'pp-badge__label');
+    const sticker = el('span', 'pp-badge__sticker');
+    const dom = el('span', 'pp-badge', { contenteditable: 'false', role: 'button', 'aria-haspopup': 'dialog' }, [sticker, label, glyph('chevron', 'pp-glyph pp-badge__more')]);
     if (layer.quiet) dom.dataset.arrival = 'quiet';
     dom.addEventListener('animationend', (event) => {
       if (event.target === dom) dom.dataset.arrival = 'done';
@@ -244,13 +244,13 @@ function blockView(catalog: Catalog, blockNode: BlockNode, layer: Layer) {
       label.textContent = catalog.shownLabel(kindId, value);
       if (value === '') dom.dataset.empty = 'true';
       else delete dom.dataset.empty;
-      dom.setAttribute('aria-label', value === '' ? `${kind?.title ?? 'Block'}: not chosen yet. Press Enter to choose.` : `${kind?.title ?? 'Block'}: ${label.textContent}. Press Enter to change.`);
+      dom.setAttribute('aria-label', value === '' ? `${kind?.title ?? 'Extension'}: not chosen yet. Press Enter to choose.` : `${kind?.title ?? 'Extension'}: ${label.textContent}. Press Enter to change.`);
       const pos = getPos();
       const owner = pos === undefined ? undefined : ownerFor(view.state.doc, node, pos, kind?.follows);
       const shown = `${kindId}/${value}/${owner ?? ''}`;
       if (kind && sticker.dataset.shown !== shown) {
         sticker.dataset.shown = shown;
-        const picture = tagSticker(catalog, kind.id, value, owner ?? null);
+        const picture = badgeSticker(catalog, kind.id, value, owner ?? null);
         sticker.replaceChildren(picture);
         window.requestAnimationFrame(() => {
           if (picture.isConnected) centreArt(picture);
@@ -288,35 +288,35 @@ function blockView(catalog: Catalog, blockNode: BlockNode, layer: Layer) {
   });
 }
 
-function convertRule(grammar: Grammar, blockNode: BlockNode) {
+function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
   return $inputRule(
   (ctx) =>
     new InputRule(grammar.matcher.pattern, (state, match, start, end) => {
       const found = grammar.matcher.phraseFor(match[2] ?? '');
       if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
       const from = start + (match[1] ?? '').length;
-      const node = blockNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
+      const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
       return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
     }),
   );
 }
 
 function ownerStickers(catalog: Catalog) {
-  const followers = catalog.kinds.filter((kind) => kind.follows !== undefined).map((kind) => `.ppb-block[data-kind="${kind.id}"]`).join(',');
+  const followers = catalog.kinds.filter((kind) => kind.follows !== undefined).map((kind) => `.pp-badge[data-kind="${kind.id}"]`).join(',');
   return $prose(
     () =>
       new Plugin({
         view: () => ({
           update(view, before) {
             if (followers === '' || view.state.doc.eq(before.doc)) return;
-            for (const tag of view.dom.querySelectorAll(followers)) tag.dispatchEvent(new Event(REFRESH));
+            for (const badge of view.dom.querySelectorAll(followers)) badge.dispatchEvent(new Event(REFRESH));
           },
         }),
       }),
   );
 }
 
-const selectedTags = $prose(
+const selectedBadges = $prose(
   () =>
     new Plugin({
       props: {
@@ -378,7 +378,7 @@ function onePerKind(catalog: Catalog) {
   );
 }
 
-function blockKeys(catalog: Catalog, layer: Layer) {
+function extensionKeys(catalog: Catalog, layer: PopoverLayer) {
   return $prose(() =>
     keymap({
       Backspace: undoInputRule,
@@ -396,15 +396,15 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
   const { layer, grammar } = options;
   const { catalog } = grammar;
   const completer = new Completer({ labels: catalog.kinds.flatMap((kind) => kind.options.map((option) => option.label)), corpus: options.corpus });
-  const blockNode = blockNodeFor(catalog);
-  let blockType: NodeType | null = null;
+  const extensionNode = extensionNodeFor(catalog);
+  let extensionType: NodeType | null = null;
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, options.host);
       ctx.set(defaultValueCtx, options.markdown);
       ctx.update(editorViewOptionsCtx, (previous) => ({
         ...previous,
-        attributes: { class: 'ppb-prose', spellcheck: 'false', autocorrect: 'off', autocomplete: 'off', writingsuggestions: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': options.label },
+        attributes: { class: 'pp-prose', spellcheck: 'false', autocorrect: 'off', autocomplete: 'off', writingsuggestions: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': options.label },
       }));
       ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
         completer.learn(plainText(markdown));
@@ -416,18 +416,18 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(listener)
     .use(directiveSyntax)
     .use(plainUnknownDirectives(catalog))
-    .use(blockNode)
-    .use(blockView(catalog, blockNode, layer))
-    .use(blockKeys(catalog, layer))
-    .use(convertRule(grammar, blockNode))
+    .use(extensionNode)
+    .use(badgeView(catalog, extensionNode, layer))
+    .use(extensionKeys(catalog, layer))
+    .use(convertRule(grammar, extensionNode))
     .use(onePerKind(catalog))
     .use(sentenceCase)
-    .use(selectedTags)
+    .use(selectedBadges)
     .use(ownerStickers(catalog))
     .use(
       $prose((ctx) => {
-        blockType = blockNode.type(ctx);
-        return predictPlugin(grammar, layer, () => blockType, completer, options.strip ?? null);
+        extensionType = extensionNode.type(ctx);
+        return predictPlugin(grammar, layer, () => extensionType, completer, options.strip ?? null);
       }),
     )
     .create();
@@ -461,15 +461,15 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       const { doc, selection } = view.state;
       const end = doc.lastChild?.isTextblock ? doc.content.size - 1 : doc.content.size;
       const at = kind.role === 'intent' ? 1 : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from;
-      const before = doc.textBetween(Math.max(0, at - 1), at, undefined, BLOCK_BOUNDARY);
-      const after = doc.textBetween(at, Math.min(doc.content.size, at + 1), undefined, BLOCK_BOUNDARY);
+      const before = doc.textBetween(Math.max(0, at - 1), at, undefined, BADGE_BOUNDARY);
+      const after = doc.textBetween(at, Math.min(doc.content.size, at + 1), undefined, BADGE_BOUNDARY);
       const spaceBefore = before !== '' && before !== ' ';
       const spaceAfter = after === '' || !/[\s.,;:!?)]/.test(after);
       const transaction = view.state.tr;
-      if (kind.role === 'intent' && /^[A-Z][a-z]/.test(doc.textBetween(at, Math.min(doc.content.size, at + 2), undefined, BLOCK_BOUNDARY))) transaction.insertText(after.toLowerCase(), at, at + 1);
+      if (kind.role === 'intent' && /^[A-Z][a-z]/.test(doc.textBetween(at, Math.min(doc.content.size, at + 2), undefined, BADGE_BOUNDARY))) transaction.insertText(after.toLowerCase(), at, at + 1);
       const pieces = [
         ...(spaceBefore ? [view.state.schema.text(' ')] : []),
-        blockNode.type(ctx).create({ kind: kindId, value: '' }),
+        extensionNode.type(ctx).create({ kind: kindId, value: '' }),
         ...(spaceAfter ? [view.state.schema.text(' ')] : []),
       ];
       transaction.insert(at, pieces);
@@ -481,7 +481,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     });
 
   const viewOf = (): EditorView => editor.action((ctx) => ctx.get(editorViewCtx));
-  const tagAt = (kindId: string, nth = 0): number | null => {
+  const extensionAt = (kindId: string, nth = 0): number | null => {
     let found: number | null = null;
     let seen = 0;
     viewOf().state.doc.descendants((node, pos) => {
@@ -509,17 +509,17 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       const handled = view.someProp('handleTextInput', (handle) => handle(view, from, to, text, typed));
       if (!handled) view.dispatch(typed());
     },
-    accept: () => acceptSuggestion(viewOf(), blockType, grammar),
+    accept: () => acceptSuggestion(viewOf(), extensionType, grammar),
     open: (kindId, nth = 0) => {
       const view = viewOf();
-      const pos = tagAt(kindId, nth);
+      const pos = extensionAt(kindId, nth);
       if (pos === null) return null;
       openControl(catalog, view, layer, pos);
       const dom = view.nodeDOM(pos);
       return dom instanceof HTMLElement ? dom : null;
     },
-    tag: (kindId, nth = 0) => {
-      const pos = tagAt(kindId, nth);
+    badge: (kindId, nth = 0) => {
+      const pos = extensionAt(kindId, nth);
       const dom = pos === null ? null : viewOf().nodeDOM(pos);
       return dom instanceof HTMLElement ? dom : null;
     },
