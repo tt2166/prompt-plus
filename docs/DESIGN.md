@@ -189,7 +189,7 @@ The painting starts half a second after the prompt box is ready, one part at a t
 
 Tried and not kept: full watercolour (wash sky, wobbly bleeding edges, pencil outlines) was too far from the clean look; soft brushed edges were too fuzzy; exact shapes with a wash texture and a pen outline (`pen` at 1.6 was the clearest of the line brushes) were clear but did not feel hand-made.
 
-**Add an extension kind or a control.** Add the kind and its options to `data/blocks.ts` (labels and aliases are the phrases that convert), give it a hue in `prompt-box.css` (`[data-kind="…"]{--pp-h:…}`) and a sticker in `art/stickers.ts`. A new control is one function in `controls/` that takes the kind, the current value and a `pick` callback, registered in `controls/index.ts`.
+**Add an extension kind or a control.** Add the kind and its options to your preset's kinds (labels and aliases are the phrases that convert; the example is `src/presets/family/kinds.ts`), give it a hue and a badge colour in your stylesheet (`.pp-scope [data-kind="…"]{--pp-h:…;--pp-badge:…}`) and a sticker through the preset's `art.sticker`. A new control is one function in `src/controls/` that takes the kind, the current value and a `pick` callback, registered in `src/controls/index.ts`.
 
 | Path | What it holds |
 |---|---|

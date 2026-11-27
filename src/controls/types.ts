@@ -16,13 +16,3 @@ export interface ControlView {
 }
 
 export type Control = (context: ControlContext) => ControlView;
-
-export function rove(items: ReadonlyArray<HTMLElement>, event: KeyboardEvent, previous: string, next: string): void {
-  const index = items.indexOf(document.activeElement as HTMLElement);
-  if (index === -1) return;
-  const step = event.key === next ? 1 : event.key === previous ? -1 : 0;
-  const target = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : step === 0 ? -1 : (index + step + items.length) % items.length;
-  if (target === -1) return;
-  event.preventDefault();
-  items[target]?.focus();
-}

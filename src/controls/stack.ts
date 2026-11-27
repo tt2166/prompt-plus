@@ -1,7 +1,8 @@
 import { paintedPlaces } from '../art/snapshots.js';
 import { el } from '../core/dom.js';
 import { sentenceCase } from '../core/text.js';
-import { rove, type Control } from './types.js';
+import { focusChecked, radioGroup } from './radio.js';
+import type { Control } from './types.js';
 
 const PLACES: ReadonlyArray<string> = ['house', 'front-yard', 'driveway', 'house'];
 const PHOTOS: ReadonlyArray<readonly [string, string]> = [
@@ -30,7 +31,7 @@ export const stackControl: Control = ({ kind, value, pick }) => {
     button.addEventListener('click', () => pick(option.value));
     return button;
   });
-  const piles = el('div', 'pp-stack__piles', { role: 'radiogroup', 'aria-label': kind.title }, options);
+  const piles = radioGroup('pp-stack__piles', kind.title, options);
   const root = el('div', 'pp-stack', undefined, [el('div', 'pp-stack__stage', undefined, [piles])]);
   void paintedPlaces('pp-stack__painting').then((paint) => {
     if (!paint) return;
@@ -39,6 +40,5 @@ export const stackControl: Control = ({ kind, value, pick }) => {
       if (painting) picture.replaceChildren(painting);
     }
   });
-  piles.addEventListener('keydown', (event) => rove(options, event, 'ArrowLeft', 'ArrowRight'));
-  return { el: root, focus: () => (options.find((option) => option.getAttribute('aria-checked') === 'true') ?? options[0])?.focus() };
+  return { el: root, focus: () => focusChecked(options) };
 };

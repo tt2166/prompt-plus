@@ -1,4 +1,6 @@
-import { PARTS, type Box, type Outline, type Part, type PartName } from './shapes.js';
+import { clamp } from '../core/maths.js';
+import { sheetOf } from './canvas.js';
+import { parts, type Box, type Outline, type Part, type PartName } from './shapes.js';
 
 export const PAINT_SCALE = 3;
 
@@ -33,7 +35,7 @@ function layout(): { readonly cells: ReadonlyArray<Cell>; readonly height: numbe
   let x = 0;
   let y = 0;
   let shelf = 0;
-  const cells = PARTS.map((part): Cell => {
+  const cells = parts().map((part): Cell => {
     const [, , width, height] = part.box;
     if (x + width + GAP > SHEET_WIDTH) {
       x = 0;
@@ -107,17 +109,14 @@ function maskOf(cell: Cell, pixels: Uint8Array, sheetWidth: number, sheetHeight:
       image.data[at] = grey;
       image.data[at + 1] = grey;
       image.data[at + 2] = grey;
-      const kept = part.grains && grain(column, row, part.seed) >= Math.max(0, Math.min(1, (part.grains[1] - y) / (part.grains[1] - part.grains[0]))) ** GRAIN_FALLOFF ? 0 : 1;
+      const kept = part.grains && grain(column, row, part.seed) >= clamp((part.grains[1] - y) / (part.grains[1] - part.grains[0]), 0, 1) ** GRAIN_FALLOFF ? 0 : 1;
       image.data[at + 3] = Math.round((toned ? 1 : cover) * kept * 255);
     }
   }
-  const sprite = document.createElement('canvas');
-  sprite.width = width;
-  sprite.height = height;
-  const context = sprite.getContext('2d');
-  if (!context) return null;
-  context.putImageData(image, 0, 0);
-  return { sprite, box: part.box, outline: outlineOf(part), toned };
+  const sprite = sheetOf(width, height);
+  if (!sprite) return null;
+  sprite.pen.putImageData(image, 0, 0);
+  return { sprite: sprite.canvas, box: part.box, outline: outlineOf(part), toned };
 }
 
 function rowsOver(part: Part): ReadonlyArray<Outline> {

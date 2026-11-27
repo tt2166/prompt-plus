@@ -1,3 +1,5 @@
+import { clamp } from '../core/maths.js';
+
 export interface Moment {
   readonly sky: readonly [string, string, string];
   readonly ground: readonly [string, string];
@@ -43,7 +45,7 @@ export const CLOUDS: ReadonlyArray<readonly ['cloudA' | 'cloudB' | 'cloudC', num
 export const MOON: readonly [number, number] = [240, 66];
 export const BASE: readonly [number, number, number] = [111, 195, 176];
 
-const channels = (hex: string): ReadonlyArray<number> => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+export const channels = (hex: string): ReadonlyArray<number> => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
 export const mix = (from: string, to: string, amount: number): string => {
   const a = channels(from);
   const b = channels(to);
@@ -82,15 +84,15 @@ export interface Light {
 
 export function lightAt(position: number): Light | null {
   const last = MOMENTS.length - 1;
-  const clamped = Math.max(0, Math.min(last, position));
+  const clamped = clamp(position, 0, last);
   const lower = Math.min(last - 1, Math.floor(clamped));
   const first = MOMENTS[lower];
   const second = MOMENTS[lower + 1];
   if (!first || !second) return null;
   const now = blend(first, second, clamped - lower);
-  const side = Math.max(-1, Math.min(1, (150 - now.lightX) / 36));
+  const side = clamp((150 - now.lightX) / 36, -1, 1);
   const reach = now.shadow[0] * side;
-  const lean = Math.max(-1, Math.min(1, (now.lightX - 150) / 100));
+  const lean = clamp((now.lightX - 150) / 100, -1, 1);
   const towardLight = mix(now.wall, '#ffffff', 0.1 * Math.abs(lean));
   const awayFromLight = mix(now.wall, now.sky[0], 0.16 * Math.abs(lean));
   return {

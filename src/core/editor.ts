@@ -4,22 +4,22 @@ import { listener, listenerCtx } from '@milkdown/kit/plugin/listener';
 import { commonmark } from '@milkdown/kit/preset/commonmark';
 import { InputRule, undoInputRule } from '@milkdown/kit/prose/inputrules';
 import { keymap } from '@milkdown/kit/prose/keymap';
-import type { Node as ProseNode, NodeType } from '@milkdown/kit/prose/model';
+import type { Node as ProseNode } from '@milkdown/kit/prose/model';
 import { NodeSelection, Plugin, Selection, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { $inputRule, $node, $prose, $remark, $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
 import directive from 'remark-directive';
 
-import { glyph } from '../art/stickers.js';
 import { CONTROLS } from '../controls/index.js';
 import { badgeSticker } from './art.js';
+import { badgeParts, showSticker } from './badge.js';
 import type { Catalog } from './catalog.js';
 import { Completer } from './complete.js';
-import { centreArt, el } from './dom.js';
+import { el, on } from './dom.js';
 import type { PopoverLayer } from './popover-layer.js';
-import { acceptSuggestion, predictPlugin, takenKinds, type Grammar } from './predict.js';
-import { BADGE_BOUNDARY } from './search.js';
+import { acceptSuggestion, charAfter, charBefore, predictPlugin, takenKinds, type Grammar } from './predict.js';
+import { BADGE_BOUNDARY, WORD_END } from './search.js';
 import { startsSentence } from './text.js';
 
 export interface Automation {
@@ -35,7 +35,6 @@ export interface PromptEngine {
   markdown(): string;
   setMarkdown(markdown: string): void;
   focus(): void;
-  has(kind: string): boolean;
   add(kind: string): void;
   destroy(): void;
 }
@@ -61,6 +60,22 @@ interface MarkdownNode {
 
 const NODE_NAME = 'promptExtension';
 const REFRESH = 'pp:refresh';
+
+const isExtension = (node: ProseNode): boolean => node.type.name === NODE_NAME;
+
+function findExtension(doc: ProseNode, matches: (node: ProseNode, pos: number) => boolean, nth = 0): number | null {
+  let found: number | null = null;
+  let seen = 0;
+  doc.descendants((node, pos) => {
+    if (found !== null) return false;
+    if (isExtension(node) && matches(node, pos)) {
+      if (seen === nth) found = pos;
+      seen += 1;
+    }
+    return found === null;
+  });
+  return found;
+}
 
 const plainText = (markdown: string): string => markdown.replace(/:[a-z]+\[([^\]]*)\](\{[^}]*\})?/g, '$1').replace(/[#*_>`\\]/g, ' ');
 
@@ -94,39 +109,39 @@ function plainUnknownDirectives(catalog: Catalog) {
 
 function extensionNodeFor(catalog: Catalog) {
   return $node(NODE_NAME, () => ({
-  group: 'inline',
-  inline: true,
-  atom: true,
-  selectable: true,
-  marks: '',
-  attrs: { kind: { default: '' }, value: { default: '' }, owner: { default: '' } },
-  parseDOM: [
-    {
-      tag: 'span[data-pp-kind]',
-      getAttrs: (dom) => (dom instanceof HTMLElement ? { kind: dom.dataset.ppKind ?? '', value: dom.dataset.ppValue ?? '', owner: dom.dataset.ppOwner ?? '' } : false),
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+    marks: '',
+    attrs: { kind: { default: '' }, value: { default: '' }, owner: { default: '' } },
+    parseDOM: [
+      {
+        tag: 'span[data-pp-kind]',
+        getAttrs: (dom) => (dom instanceof HTMLElement ? { kind: dom.dataset.ppKind ?? '', value: dom.dataset.ppValue ?? '', owner: dom.dataset.ppOwner ?? '' } : false),
+      },
+    ],
+    toDOM: (node) => ['span', { 'data-pp-kind': String(node.attrs.kind), 'data-pp-value': String(node.attrs.value), 'data-pp-owner': String(node.attrs.owner) }, catalog.labelOf(String(node.attrs.kind), String(node.attrs.value))],
+    parseMarkdown: {
+      match: (node) => node.type === 'textDirective' && typeof node.name === 'string' && catalog.isKind(node.name),
+      runner: (state, node, type) => {
+        const kind = String(node.name);
+        const label = textOf(node as MarkdownNode);
+        const follows = catalog.kindOf(kind)?.follows;
+        state.addNode(type, { kind, value: catalog.optionByLabel(kind, label)?.value ?? label, owner: follows ? String((node as MarkdownNode).attributes?.[follows] ?? '') : '' });
+      },
     },
-  ],
-  toDOM: (node) => ['span', { 'data-pp-kind': String(node.attrs.kind), 'data-pp-value': String(node.attrs.value), 'data-pp-owner': String(node.attrs.owner) }, catalog.labelOf(String(node.attrs.kind), String(node.attrs.value))],
-  parseMarkdown: {
-    match: (node) => node.type === 'textDirective' && typeof node.name === 'string' && catalog.isKind(node.name),
-    runner: (state, node, type) => {
-      const kind = String(node.name);
-      const label = textOf(node as MarkdownNode);
-      const follows = catalog.kindOf(kind)?.follows;
-      state.addNode(type, { kind, value: catalog.optionByLabel(kind, label)?.value ?? label, owner: follows ? String((node as MarkdownNode).attributes?.[follows] ?? '') : '' });
+    toMarkdown: {
+      match: isExtension,
+      runner: (state, node) => {
+        const kind = String(node.attrs.kind);
+        const value = String(node.attrs.value);
+        if (value === '') return;
+        const owner = String(node.attrs.owner);
+        const follows = catalog.kindOf(kind)?.follows;
+        state.addNode('textDirective', [{ type: 'text', value: catalog.labelOf(kind, value) }], undefined, { name: kind, attributes: owner === '' || !follows ? {} : { [follows]: owner } });
+      },
     },
-  },
-  toMarkdown: {
-    match: (node) => node.type.name === NODE_NAME,
-    runner: (state, node) => {
-      const kind = String(node.attrs.kind);
-      const value = String(node.attrs.value);
-      if (value === '') return;
-      const owner = String(node.attrs.owner);
-      const follows = catalog.kindOf(kind)?.follows;
-      state.addNode('textDirective', [{ type: 'text', value: catalog.labelOf(kind, value) }], undefined, { name: kind, attributes: owner === '' || !follows ? {} : { [follows]: owner } });
-    },
-  },
   }));
 }
 
@@ -136,7 +151,7 @@ function ownerBefore(doc: ProseNode, pos: number, ownerKind: string): { readonly
   let nearest: { readonly at: number; readonly value: string } | undefined;
   doc.descendants((child, at) => {
     if (at >= pos) return false;
-    if (child.type.name === NODE_NAME && child.attrs.kind === ownerKind && child.attrs.value !== '') nearest = { at, value: String(child.attrs.value) };
+    if (isExtension(child) && child.attrs.kind === ownerKind && child.attrs.value !== '') nearest = { at, value: String(child.attrs.value) };
     return true;
   });
   return nearest;
@@ -152,16 +167,7 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
   const dom = view.nodeDOM(pos);
   const kind = node ? catalog.kindOf(String(node.attrs.kind)) : undefined;
   if (!node || !kind || !(dom instanceof HTMLElement)) return;
-  const here = (): number | null => {
-    if (!dom.isConnected) return null;
-    let found: number | null = null;
-    view.state.doc.descendants((child, at) => {
-      if (found !== null) return false;
-      if (child.type.name === NODE_NAME && view.nodeDOM(at) === dom) found = at;
-      return found === null;
-    });
-    return found;
-  };
+  const here = (): number | null => (dom.isConnected ? findExtension(view.state.doc, (_child, at) => view.nodeDOM(at) === dom) : null);
   const control = CONTROLS[kind.control]({
     catalog,
     kind,
@@ -212,13 +218,13 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
 }
 
 function removeExtension(view: EditorView, pos: number): void {
-  const node = view.state.doc.nodeAt(pos);
-  if (node?.type.name !== NODE_NAME) return;
   const doc = view.state.doc;
+  const node = doc.nodeAt(pos);
+  if (!node || !isExtension(node)) return;
   let from = pos;
   let to = pos + node.nodeSize;
-  const before = doc.textBetween(Math.max(0, from - 1), from, undefined, BADGE_BOUNDARY);
-  const after = doc.textBetween(to, Math.min(doc.content.size, to + 1), undefined, BADGE_BOUNDARY);
+  const before = charBefore(doc, from);
+  const after = charAfter(doc, to);
   if (before === ' ' && (after === ' ' || after === '' || /[.,;:!?]/.test(after))) from -= 1;
   else if (after === ' ' && before === '') to += 1;
   const tr = view.state.tr.delete(from, to);
@@ -228,9 +234,8 @@ function removeExtension(view: EditorView, pos: number): void {
 function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: PopoverLayer) {
   return $view(extensionNode, () => (initial, view, getPos) => {
     let node: ProseNode = initial;
-    const label = el('span', 'pp-badge__label');
-    const sticker = el('span', 'pp-badge__sticker');
-    const dom = el('span', 'pp-badge', { contenteditable: 'false', role: 'button', 'aria-haspopup': 'dialog' }, [sticker, label, glyph('chevron', 'pp-glyph pp-badge__more')]);
+    const { sticker, label, more } = badgeParts();
+    const dom = el('span', 'pp-badge', { contenteditable: 'false', role: 'button', 'aria-haspopup': 'dialog' }, [sticker, label, more]);
     if (layer.quiet) dom.dataset.arrival = 'quiet';
     dom.addEventListener('animationend', (event) => {
       if (event.target === dom) dom.dataset.arrival = 'done';
@@ -250,11 +255,7 @@ function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: Popove
       const shown = `${kindId}/${value}/${owner ?? ''}`;
       if (kind && sticker.dataset.shown !== shown) {
         sticker.dataset.shown = shown;
-        const picture = badgeSticker(catalog, kind.id, value, owner ?? null);
-        sticker.replaceChildren(picture);
-        window.requestAnimationFrame(() => {
-          if (picture.isConnected) centreArt(picture);
-        });
+        showSticker(sticker, badgeSticker(catalog, kind.id, value, owner ?? null));
       }
     };
     render();
@@ -290,14 +291,14 @@ function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: Popove
 
 function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
   return $inputRule(
-  (ctx) =>
-    new InputRule(grammar.matcher.pattern, (state, match, start, end) => {
-      const found = grammar.matcher.phraseFor(match[2] ?? '');
-      if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
-      const from = start + (match[1] ?? '').length;
-      const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
-      return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
-    }),
+    (ctx) =>
+      new InputRule(grammar.matcher.pattern, (state, match, start, end) => {
+        const found = grammar.matcher.phraseFor(match[2] ?? '');
+        if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
+        const from = start + (match[1] ?? '').length;
+        const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
+        return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
+      }),
   );
 }
 
@@ -325,7 +326,7 @@ const selectedBadges = $prose(
           if (selection.empty || selection instanceof NodeSelection) return null;
           const marks: Decoration[] = [];
           state.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
-            if (node.type.name !== NODE_NAME) return true;
+            if (!isExtension(node)) return true;
             if (pos >= selection.from && pos + node.nodeSize <= selection.to) marks.push(Decoration.node(pos, pos + node.nodeSize, { 'data-in-selection': 'true' }));
             return false;
           });
@@ -335,16 +336,16 @@ const selectedBadges = $prose(
     }),
 );
 
-const sentenceCase = $prose(
+const sentenceStarts = $prose(
   () =>
     new Plugin({
       props: {
         decorations(state) {
           const marks: Decoration[] = [];
           state.doc.descendants((node, pos, parent) => {
-            if (node.type.name !== NODE_NAME) return true;
-            const start = pos - (state.doc.resolve(pos).parentOffset);
-            if (parent && startsSentence(state.doc.textBetween(start, pos, ' ', '\uFFFC'))) marks.push(Decoration.node(pos, pos + node.nodeSize, { 'data-sentence-start': 'true' }));
+            if (!isExtension(node)) return true;
+            const start = pos - state.doc.resolve(pos).parentOffset;
+            if (parent && startsSentence(state.doc.textBetween(start, pos, ' ', BADGE_BOUNDARY))) marks.push(Decoration.node(pos, pos + node.nodeSize, { 'data-sentence-start': 'true' }));
             return false;
           });
           return DecorationSet.create(state.doc, marks);
@@ -355,26 +356,26 @@ const sentenceCase = $prose(
 
 function onePerKind(catalog: Catalog) {
   return $prose(
-  () =>
-    new Plugin({
-      appendTransaction: (transactions, _old, state) => {
-        if (!transactions.some((transaction) => transaction.docChanged)) return null;
-        const seen = new Set<string>();
-        const extras: Array<{ readonly pos: number; readonly size: number; readonly text: string }> = [];
-        state.doc.descendants((node, pos) => {
-          if (node.type.name !== NODE_NAME) return true;
-          const kind = String(node.attrs.kind);
-          if (!catalog.single.has(kind)) return false;
-          if (seen.has(kind)) extras.push({ pos, size: node.nodeSize, text: catalog.labelOf(kind, String(node.attrs.value)).toLowerCase() });
-          seen.add(kind);
-          return false;
-        });
-        if (extras.length === 0) return null;
-        const transaction = state.tr;
-        for (const extra of extras.reverse()) transaction.replaceWith(extra.pos, extra.pos + extra.size, state.schema.text(extra.text));
-        return transaction;
-      },
-    }),
+    () =>
+      new Plugin({
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((transaction) => transaction.docChanged)) return null;
+          const seen = new Set<string>();
+          const extras: Array<{ readonly pos: number; readonly size: number; readonly text: string }> = [];
+          state.doc.descendants((node, pos) => {
+            if (!isExtension(node)) return true;
+            const kind = String(node.attrs.kind);
+            if (!catalog.single.has(kind)) return false;
+            if (seen.has(kind)) extras.push({ pos, size: node.nodeSize, text: catalog.labelOf(kind, String(node.attrs.value)).toLowerCase() });
+            seen.add(kind);
+            return false;
+          });
+          if (extras.length === 0) return null;
+          const transaction = state.tr;
+          for (const extra of extras.reverse()) transaction.replaceWith(extra.pos, extra.pos + extra.size, state.schema.text(extra.text));
+          return transaction;
+        },
+      }),
   );
 }
 
@@ -384,7 +385,7 @@ function extensionKeys(catalog: Catalog, layer: PopoverLayer) {
       Backspace: undoInputRule,
       Enter: (state, _dispatch, view) => {
         const { selection } = state;
-        if (!(selection instanceof NodeSelection) || selection.node.type.name !== NODE_NAME || !view) return false;
+        if (!(selection instanceof NodeSelection) || !isExtension(selection.node) || !view) return false;
         openControl(catalog, view, layer, selection.from);
         return true;
       },
@@ -397,7 +398,6 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
   const { catalog } = grammar;
   const completer = new Completer({ labels: catalog.kinds.flatMap((kind) => kind.options.map((option) => option.label)), corpus: options.corpus });
   const extensionNode = extensionNodeFor(catalog);
-  let extensionType: NodeType | null = null;
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, options.host);
@@ -421,39 +421,29 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(extensionKeys(catalog, layer))
     .use(convertRule(grammar, extensionNode))
     .use(onePerKind(catalog))
-    .use(sentenceCase)
+    .use(sentenceStarts)
     .use(selectedBadges)
     .use(ownerStickers(catalog))
-    .use(
-      $prose((ctx) => {
-        extensionType = extensionNode.type(ctx);
-        return predictPlugin(grammar, layer, () => extensionType, completer, options.strip ?? null);
-      }),
-    )
+    .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer, options.strip ?? null)))
     .create();
 
-  layer.focusHost = () => editor.action((ctx) => ctx.get(editorViewCtx).focus());
+  const viewOf = (): EditorView => editor.action((ctx) => ctx.get(editorViewCtx));
+  const extensionAt = (kindId: string, nth = 0): number | null => findExtension(viewOf().state.doc, (node) => String(node.attrs.kind) === kindId, nth);
+
+  layer.focusHost = () => viewOf().focus();
 
   let touched = false;
-  const markTouched = (): void => {
+  const stopMarking = on(viewOf().dom, 'focus', () => {
     touched = true;
-  };
-  const viewDom = editor.action((ctx) => ctx.get(editorViewCtx).dom);
-  viewDom.addEventListener('focus', markTouched);
+  });
 
   const add = (kindId: string): void =>
     editor.action((ctx) => {
       const view = ctx.get(editorViewCtx);
       const kind = catalog.kindOf(kindId);
       if (!kind) return;
-      if (catalog.single.has(kindId) && takenKinds(view.state.doc, catalog.single).has(kindId)) {
-        let existing: number | null = null;
-        view.state.doc.descendants((node, pos) => {
-          if (existing !== null) return false;
-          if (node.type.name === NODE_NAME && String(node.attrs.kind) === kindId) existing = pos;
-          return existing === null;
-        });
-        if (existing === null) return;
+      const existing = catalog.single.has(kindId) ? extensionAt(kindId) : null;
+      if (existing !== null) {
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, existing)).scrollIntoView());
         openControl(catalog, view, layer, existing);
         return;
@@ -461,10 +451,10 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       const { doc, selection } = view.state;
       const end = doc.lastChild?.isTextblock ? doc.content.size - 1 : doc.content.size;
       const at = kind.role === 'intent' ? 1 : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from;
-      const before = doc.textBetween(Math.max(0, at - 1), at, undefined, BADGE_BOUNDARY);
-      const after = doc.textBetween(at, Math.min(doc.content.size, at + 1), undefined, BADGE_BOUNDARY);
+      const before = charBefore(doc, at);
+      const after = charAfter(doc, at);
       const spaceBefore = before !== '' && before !== ' ';
-      const spaceAfter = after === '' || !/[\s.,;:!?)]/.test(after);
+      const spaceAfter = after === '' || !WORD_END.test(after);
       const transaction = view.state.tr;
       if (kind.role === 'intent' && /^[A-Z][a-z]/.test(doc.textBetween(at, Math.min(doc.content.size, at + 2), undefined, BADGE_BOUNDARY))) transaction.insertText(after.toLowerCase(), at, at + 1);
       const pieces = [
@@ -480,20 +470,6 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       openControl(catalog, view, layer, nodePos);
     });
 
-  const viewOf = (): EditorView => editor.action((ctx) => ctx.get(editorViewCtx));
-  const extensionAt = (kindId: string, nth = 0): number | null => {
-    let found: number | null = null;
-    let seen = 0;
-    viewOf().state.doc.descendants((node, pos) => {
-      if (found !== null) return false;
-      if (node.type.name === NODE_NAME && String(node.attrs.kind) === kindId) {
-        if (seen === nth) found = pos;
-        seen += 1;
-      }
-      return found === null;
-    });
-    return found;
-  };
   const automation: Automation = {
     load: (markdown) => {
       editor.action(replaceAll(markdown, true));
@@ -509,7 +485,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       const handled = view.someProp('handleTextInput', (handle) => handle(view, from, to, text, typed));
       if (!handled) view.dispatch(typed());
     },
-    accept: () => acceptSuggestion(viewOf(), extensionType, grammar),
+    accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), grammar)),
     open: (kindId, nth = 0) => {
       const view = viewOf();
       const pos = extensionAt(kindId, nth);
@@ -529,11 +505,10 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     automation,
     markdown: () => editor.action(getMarkdown()),
     setMarkdown: (markdown) => editor.action(replaceAll(markdown, true)),
-    focus: () => editor.action((ctx) => ctx.get(editorViewCtx).focus()),
-    has: (kindId) => editor.action((ctx) => takenKinds(ctx.get(editorViewCtx).state.doc, catalog.single).has(kindId)),
+    focus: () => viewOf().focus(),
     add,
     destroy: () => {
-      viewDom.removeEventListener('focus', markTouched);
+      stopMarking();
       completer.destroy();
       layer.focusHost = null;
       void editor.destroy();

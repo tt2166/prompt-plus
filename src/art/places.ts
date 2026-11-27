@@ -1,3 +1,4 @@
+import { copyOf, sharpnessNow, sheetOf } from './canvas.js';
 import { fading, grainSheet, patchy, toneOf } from './grains.js';
 import { layersOf, placed, type Layers, type Matrix } from './ink.js';
 import { lightAt, mix, PAPER, type Moment } from './moments.js';
@@ -15,8 +16,6 @@ interface Place {
 }
 
 const VIEW: readonly [number, number, number, number] = [96, 76, 114, 114];
-const SHARPEST = 3;
-const SHARP_ENOUGH = 2;
 const GRAIN_SEED = 57;
 const SKY_HIGH: readonly [number, number] = [0, 0.55];
 const SKY_LOW: readonly [number, number] = [0.85, 0.3];
@@ -81,19 +80,15 @@ const PLACES: Readonly<Record<string, Place>> = {
 
 export type PlacePainter = (value: string) => HTMLCanvasElement | null;
 
-function picture(layers: Layers, place: Place, className: string): HTMLCanvasElement | null {
+function picture(layers: Layers, place: Place, sharpness: number): HTMLCanvasElement | null {
   const light = lightAt(place.moment);
-  const el = document.createElement('canvas');
-  const veil = document.createElement('canvas');
-  const context = el.getContext('2d');
-  const veilPen = veil.getContext('2d');
-  if (!light || !context || !veilPen) return null;
-  const { now } = light;
   const [left, top, width, height] = VIEW;
-  const sharpness = Math.min(SHARPEST, Math.max(SHARP_ENOUGH, window.devicePixelRatio || 1));
-  el.width = veil.width = Math.round(width * sharpness);
-  el.height = veil.height = Math.round(height * sharpness);
-  el.className = className;
+  const drawn = sheetOf(Math.round(width * sharpness), Math.round(height * sharpness));
+  const veiled = drawn ? sheetOf(drawn.canvas.width, drawn.canvas.height) : null;
+  if (!light || !drawn || !veiled) return null;
+  const { now } = light;
+  const { canvas: el, pen: context } = drawn;
+  const { canvas: veil, pen: veilPen } = veiled;
   const specks = grainSheet(el.width, el.height, GRAIN_SEED, patchy);
   const above = grainSheet(el.width, el.height, GRAIN_SEED + 2, fading(SKY_HIGH));
   const below = grainSheet(el.width, el.height, GRAIN_SEED + 4, fading(SKY_LOW));
@@ -136,11 +131,20 @@ function picture(layers: Layers, place: Place, className: string): HTMLCanvasEle
   return el;
 }
 
+const pictures = new WeakMap<Masks, Map<string, HTMLCanvasElement | null>>();
+
 export function placePainter(masks: Masks, className: string): PlacePainter | null {
   const layers = layersOf(masks);
   if (!layers) return null;
+  const made = pictures.get(masks) ?? new Map<string, HTMLCanvasElement | null>();
+  pictures.set(masks, made);
   return (value) => {
     const place = PLACES[value];
-    return place ? picture(layers, place, className) : null;
+    if (!place) return null;
+    const sharpness = sharpnessNow();
+    const key = `${value}/${sharpness}`;
+    if (!made.has(key)) made.set(key, picture(layers, place, sharpness));
+    const master = made.get(key);
+    return master ? copyOf(master, className) : null;
   };
 }

@@ -2,7 +2,7 @@ import { warmLightScene } from './art/light.js';
 import { glyph } from './art/stickers.js';
 import { createAddMenu } from './controls/add-menu.js';
 import { createCatalog, type Catalog } from './core/catalog.js';
-import { el } from './core/dom.js';
+import { el, on } from './core/dom.js';
 import { createEngine, type Automation, type PromptEngine } from './core/editor.js';
 import { PopoverLayer } from './core/popover-layer.js';
 import { createMatcher } from './core/search.js';
@@ -97,13 +97,15 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
       submit();
     }
   };
-  addButton.addEventListener('pointerdown', onPress);
-  addButton.addEventListener('pointerup', release);
-  addButton.addEventListener('pointercancel', release);
-  addButton.addEventListener('pointerleave', release);
-  addButton.addEventListener('click', onAdd);
-  generate.addEventListener('click', submit);
-  editorHost.addEventListener('keydown', onKey);
+  const cleanups = [
+    on(addButton, 'pointerdown', onPress),
+    on(addButton, 'pointerup', release),
+    on(addButton, 'pointercancel', release),
+    on(addButton, 'pointerleave', release),
+    on(addButton, 'click', onAdd),
+    on(generate, 'click', submit),
+    on(editorHost, 'keydown', onKey),
+  ];
 
   const ready = createEngine({
     host: editorHost,
@@ -146,13 +148,7 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
     destroy(): void {
       alive = false;
       window.clearTimeout(warm);
-      addButton.removeEventListener('pointerdown', onPress);
-      addButton.removeEventListener('pointerup', release);
-      addButton.removeEventListener('pointercancel', release);
-      addButton.removeEventListener('pointerleave', release);
-      addButton.removeEventListener('click', onAdd);
-      generate.removeEventListener('click', submit);
-      editorHost.removeEventListener('keydown', onKey);
+      for (const cleanup of cleanups) cleanup();
       engine?.destroy();
       engine = null;
       layer.destroy();

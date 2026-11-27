@@ -2,8 +2,10 @@ import { optionPortrait } from '../core/art.js';
 import { raggedEdge } from '../art/ragged.js';
 import { texturedPortrait } from '../art/textured.js';
 import { el } from '../core/dom.js';
+import { clamp } from '../core/maths.js';
 import { sentenceCase } from '../core/text.js';
-import { rove, type Control } from './types.js';
+import { focusChecked, radioGroup } from './radio.js';
+import type { Control } from './types.js';
 
 const PICTURE_SIZE = 64;
 const PORTRAIT_SIZE = 48;
@@ -15,7 +17,7 @@ const easeIn = (step: number): number => step ** 5;
 
 function powerAt(pointer: number, card: DOMRect): number {
   const reach = card.width * WAVE_REACH;
-  const along = Math.max(-1, Math.min(1, (pointer - (card.left + card.width * 0.5)) / reach));
+  const along = clamp((pointer - (card.left + card.width * 0.5)) / reach, -1, 1);
   return along > 0 ? 1 - easeIn(along) : 1 - easeOut(-along);
 }
 
@@ -36,15 +38,16 @@ export const polaroidsControl: Control = ({ catalog, kind, value, pick }) => {
     photo.addEventListener('click', () => pick(option.value));
     return photo;
   });
-  const root = el('div', 'pp-polaroids', { role: 'radiogroup', 'aria-label': kind.title }, photos);
-  root.addEventListener('keydown', (event) => rove(photos, event, 'ArrowLeft', 'ArrowRight'));
+  const root = radioGroup('pp-polaroids', kind.title, photos);
   const wave = (pointer: number | null): void => {
-    if (pointer === null) delete root.dataset['pointer'];
-    else root.dataset['pointer'] = 'in';
-    for (const photo of photos) {
-      if (pointer === null) photo.style.removeProperty('--pp-power');
-      else photo.style.setProperty('--pp-power', powerAt(pointer, photo.getBoundingClientRect()).toFixed(3));
+    if (pointer === null) {
+      delete root.dataset['pointer'];
+      for (const photo of photos) photo.style.removeProperty('--pp-power');
+      return;
     }
+    root.dataset['pointer'] = 'in';
+    const powers = photos.map((photo) => powerAt(pointer, photo.getBoundingClientRect()));
+    photos.forEach((photo, index) => photo.style.setProperty('--pp-power', (powers[index] ?? 0).toFixed(3)));
   };
   if (window.matchMedia(WAVE_MEDIA).matches) {
     root.dataset['state'] = 'wave';
@@ -59,5 +62,5 @@ export const polaroidsControl: Control = ({ catalog, kind, value, pick }) => {
     });
     root.addEventListener('focusout', () => wave(null));
   }
-  return { el: root, focus: () => (photos.find((photo) => photo.getAttribute('aria-checked') === 'true') ?? photos[0])?.focus() };
+  return { el: root, focus: () => focusChecked(photos) };
 };

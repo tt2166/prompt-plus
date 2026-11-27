@@ -1,10 +1,10 @@
 import { optionPicture } from '../core/art.js';
-import { paintedMasks } from '../art/paint.js';
-import { placePainter } from '../art/places.js';
 import { raggedEdge } from '../art/ragged.js';
+import { paintedPlaces } from '../art/snapshots.js';
 import { el } from '../core/dom.js';
 import { sentenceCase } from '../core/text.js';
-import { rove, type Control } from './types.js';
+import { focusChecked, radioGroup } from './radio.js';
+import type { Control } from './types.js';
 
 const THUMBNAIL_SIZE = 64;
 
@@ -24,10 +24,8 @@ export const postcardsControl: Control = ({ catalog, kind, value, pick }) => {
     card.addEventListener('click', () => pick(option.value));
     return card;
   });
-  const root = el('div', 'pp-postcards', { role: 'radiogroup', 'aria-label': kind.title }, cards);
-  root.addEventListener('keydown', (event) => rove(cards, event, 'ArrowLeft', 'ArrowRight'));
-  void paintedMasks().then((masks) => {
-    const paint = masks ? placePainter(masks, 'pp-postcards__picture') : null;
+  const root = radioGroup('pp-postcards', kind.title, cards);
+  void paintedPlaces('pp-postcards__picture').then((paint) => {
     if (!paint) return;
     for (const [place, scene] of scenes) {
       const picture = paint(place);
@@ -39,5 +37,5 @@ export const postcardsControl: Control = ({ catalog, kind, value, pick }) => {
       scene.dataset['state'] = 'painted';
     }
   });
-  return { el: root, focus: () => (cards.find((card) => card.getAttribute('aria-checked') === 'true') ?? cards[0])?.focus() };
+  return { el: root, focus: () => focusChecked(cards) };
 };

@@ -5,7 +5,7 @@ Everything else in this repository is the project's own, under the MIT licence i
 | Package | Version | Licence | Used for | Shipped to the browser |
 |---|---|---|---|---|
 | [`@milkdown/kit`](https://github.com/Milkdown/milkdown) | 7.23.0 | MIT | The markdown editor engine (on ProseMirror and remark) | Yes |
-| [`remark-directive`](https://github.com/remarkjs/remark-directive) | 4.0.0 | MIT | The `:kind[label]` markdown syntax for blocks | Yes |
+| [`remark-directive`](https://github.com/remarkjs/remark-directive) | 4.0.0 | MIT | The `:kind[label]` markdown syntax for prompt extensions | Yes |
 | [`@willwade/ppmpredictor`](https://github.com/willwade/ppmpredictor) | 0.0.13 | Apache-2.0 | Close-word matching for typo fixes (PPM language model; original PPM code by Google) | Yes |
 | [`p5.brush`](https://github.com/acamposuribe/p5.brush) | 3.0.0 | MIT | Draws the crayon texture of the time-of-day picture. Only its standalone build (`p5.brush/standalone`) is used; it has [`simplex-noise`](https://github.com/jwagner/simplex-noise.js) 4.0.3 (MIT) built in | Yes, as its own file, loaded after the prompt box is ready |
 | [`popular-english-words`](https://github.com/tkoop/popular-english-words) | 1.0.2 | ISC | Source for `src/model/lexicon.ts`: words ordered by how often they appear in Wikipedia | Only as part of the word order in `src/model/lexicon.ts` |

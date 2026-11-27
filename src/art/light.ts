@@ -105,6 +105,7 @@ export function lightScene(): LightScene {
   const root = el('div', 'pp-light', undefined, [vector.el]);
   let painted: PaintedScene | null = null;
   let position = 0;
+  let shown: number | null = null;
   void paintedMasks().then((masks) => {
     painted = masks ? paintedScene(masks) : null;
     if (!painted) return;
@@ -115,7 +116,8 @@ export function lightScene(): LightScene {
   return {
     el: root,
     paint(next: number): void {
-      position = next;
+      if (next === shown) return;
+      shown = position = next;
       (painted ?? vector).paint(next);
     },
   };

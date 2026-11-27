@@ -2,7 +2,8 @@ import { kindIcon } from '../core/art.js';
 import type { Catalog } from '../core/catalog.js';
 import type { ExtensionKind } from '../types.js';
 import { el } from '../core/dom.js';
-import { rove, type ControlView } from './types.js';
+import { rove } from './radio.js';
+import type { ControlView } from './types.js';
 
 export function createAddMenu(catalog: Catalog, kinds: ReadonlyArray<ExtensionKind>, pick: (kind: string) => void): ControlView {
   const rows = kinds.map((kind) => {

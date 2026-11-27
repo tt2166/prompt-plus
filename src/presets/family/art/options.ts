@@ -1,4 +1,4 @@
-import { dieCut } from '../../../art/stickers.js';
+import { sticker } from '../../../art/stickers.js';
 import { art } from '../../../core/dom.js';
 import type { ArtProvider } from '../../../types.js';
 import { familyWardrobe } from '../wardrobe.js';
@@ -83,11 +83,11 @@ export const familyArt: ArtProvider = {
   sticker: (kind, value, owner) => {
     if (kind === 'outfit') return outfitSticker(value, owner);
     const shapes = SHAPES[`${kind}/${value}`] ?? RATIO_SHAPES[`${kind}/${value}`] ?? COUNT_SHAPES[`${kind}/${value}`];
-    return shapes ? art(dieCut(shapes), 'pp-art', '-3 -3 30 30') : null;
+    return shapes ? sticker(shapes) : null;
   },
   portrait: (kind, value) => {
     const drawing = kind === 'who' ? PEOPLE[value] : SHAPES[`${kind}/${value}`];
     return drawing ? art(drawing, 'pp-art pp-art--flat', '0 0 24 24') : null;
   },
-  picture: (kind, value, className) => art(dieCut(SHAPES[`${kind}/${value}`] ?? ''), `pp-art ${className}`, '-3 -3 30 30'),
+  picture: (kind, value, className) => sticker(SHAPES[`${kind}/${value}`] ?? '', `pp-art ${className}`),
 };

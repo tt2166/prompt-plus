@@ -1,6 +1,7 @@
 import { PLAIN_WORDS } from '../model/words.js';
 import type { ExtensionKind, ExtensionOption } from '../types.js';
 import type { Catalog } from './catalog.js';
+import { escapeForPattern, sentenceCase } from './text.js';
 
 interface Phrase {
   readonly text: string;
@@ -41,8 +42,7 @@ const STRONG_LABEL_LENGTH = 3;
 const STRONG_ALIAS_LENGTH = 4;
 
 export const BADGE_BOUNDARY = '￼';
-
-const escapeForPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const WORD_END = /[\s.,;:!?)]/;
 
 function tails(segment: string): ReadonlyArray<string> {
   const starts: number[] = [];
@@ -73,7 +73,7 @@ const insideCode = (segment: string): boolean => /[@/#\\:_\d]|[A-Za-z]\.[A-Za-z]
 function cased(word: string, typed: string, sentenceStart: boolean): string {
   if ((typed.match(/[A-Z]/g) ?? []).length > 1 && typed === typed.toUpperCase()) return word.toUpperCase();
   const first = typed[0] ?? '';
-  return sentenceStart || first !== first.toLowerCase() ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+  return sentenceStart || first !== first.toLowerCase() ? sentenceCase(word) : word;
 }
 
 export interface QuickChoices {
@@ -83,8 +83,8 @@ export interface QuickChoices {
 
 const QUICK_COUNT = 3;
 
-export function quickChoices(segment: string, words: WordEngine | null, paragraphStart: boolean): QuickChoices {
-  if (!words || /[^A-Za-z'\s]$/.test(segment) || insideCode(segment)) return { matched: 0, words: [] };
+export function quickChoices(segment: string, words: WordEngine, paragraphStart: boolean): QuickChoices {
+  if (/[^A-Za-z'\s]$/.test(segment) || insideCode(segment)) return { matched: 0, words: [] };
   const typed = /[A-Za-z']+$/.exec(segment)?.[0] ?? '';
   const lead = segment.slice(0, segment.length - typed.length);
   if (typed === '' && lead.trim() !== '' && !/\s$/.test(lead)) return { matched: 0, words: [] };
@@ -100,7 +100,7 @@ export function quickChoices(segment: string, words: WordEngine | null, paragrap
 export interface Matcher {
   readonly pattern: RegExp;
   phraseFor(text: string): { readonly kind: ExtensionKind; readonly option: ExtensionOption } | undefined;
-  suggest(segment: string, words: WordEngine | null, paragraphStart: boolean): ReadonlyArray<Suggestion>;
+  suggest(segment: string, words: WordEngine, paragraphStart: boolean): ReadonlyArray<Suggestion>;
 }
 
 export function createMatcher(catalog: Catalog): Matcher {
@@ -116,7 +116,7 @@ export function createMatcher(catalog: Catalog): Matcher {
     .sort((first, second) => second.length - first.length)
     .map(escapeForPattern)
     .join('|');
-  const pattern = new RegExp(`(^|[\\s(${BADGE_BOUNDARY}])(${alternation || '(?!)'})([\\s.,;:!?)])$`, 'i');
+  const pattern = new RegExp(`(^|[\\s(${BADGE_BOUNDARY}])(${alternation || '(?!)'})(${WORD_END.source})$`, 'i');
   const extensionMatches = (tail: string, singleWord: boolean): ReadonlyArray<ExtensionSuggestion> => {
     const wanted = tail.toLowerCase();
     const ranked: Array<{ readonly rank: number; readonly suggestion: ExtensionSuggestion }> = [];
@@ -135,21 +135,24 @@ export function createMatcher(catalog: Catalog): Matcher {
     return ranked.sort((first, second) => first.rank - second.rank).map((entry) => entry.suggestion);
   };
 
-  const suggest = (segment: string, words: WordEngine | null, paragraphStart: boolean): ReadonlyArray<Suggestion> => {
+  const suggest = (segment: string, words: WordEngine, paragraphStart: boolean): ReadonlyArray<Suggestion> => {
     if (segment.length === 0) return [];
     if (/\s$/.test(segment)) {
-      const next = /[A-Za-z'] $/.test(segment) ? words?.nextWord(segment) : null;
-      if (!next || !words) return [];
+      const next = /[A-Za-z'] $/.test(segment) ? words.nextWord(segment) : null;
+      if (!next) return [];
       const after = words.phrase(segment, next).join(' ');
       return [{ type: 'word', text: next, matched: 0, completion: next, ...(after ? { after } : {}) }];
     }
-    const typedWord = /[A-Za-z']+$/.exec(segment)?.[0] ?? '';
+    const typed = /[A-Za-z']+$/.exec(segment)?.[0] ?? '';
+    const lead = segment.slice(0, segment.length - typed.length);
     let wordGuess: string | null | undefined;
+    const completedWord = (): string | null => {
+      if (wordGuess === undefined) wordGuess = typed ? words.completeWord(typed, lead) : null;
+      return wordGuess;
+    };
     const agreesWithWord = (label: string, wanted: string): boolean => {
-      if (wordGuess === undefined) wordGuess = words && typedWord ? words.completeWord(typedWord, segment.slice(0, segment.length - typedWord.length)) : null;
-      if (!wordGuess) return true;
-      const guess = wordGuess.toLowerCase();
-      return label.split(' ').some((part) => part.startsWith(wanted) && part === guess);
+      const guess = completedWord()?.toLowerCase();
+      return !guess || label.split(' ').some((part) => part.startsWith(wanted) && part === guess);
     };
     const candidates = tails(segment);
     let looseExtensions: ReadonlyArray<ExtensionSuggestion> = [];
@@ -177,11 +180,9 @@ export function createMatcher(catalog: Catalog): Matcher {
       const text = cased(phrase, tail, startsSentence(segment.slice(0, segment.length - tail.length), paragraphStart));
       return [{ type: 'word', text, matched: tail.length, completion: text.slice(tail.length) }];
     }
-    const typed = /[A-Za-z']+$/.exec(segment)?.[0];
-    if (!typed || !words || insideCode(segment)) return looseExtensions;
-    const lead = segment.slice(0, segment.length - typed.length);
+    if (!typed || insideCode(segment)) return looseExtensions;
     const sentenceStart = startsSentence(lead, paragraphStart);
-    const completed = words.completeWord(typed, lead);
+    const completed = completedWord();
     if (completed) {
       const text = cased(completed, typed, sentenceStart);
       const after = words.phrase(lead, text).join(' ');

@@ -1,8 +1,9 @@
 import { badgeSticker } from '../core/art.js';
 import { glyph } from '../art/stickers.js';
 import { el } from '../core/dom.js';
-import { rove, type Control, type ControlView } from './types.js';
 import { sentenceCase } from '../core/text.js';
+import { focusChecked, rove } from './radio.js';
+import type { Control, ControlView } from './types.js';
 
 export interface MenuItem {
   readonly value: string;
@@ -24,12 +25,12 @@ export function createMenu(items: ReadonlyArray<MenuItem>, value: string, pick: 
   });
   const list = el('div', 'pp-menu', { role: 'menu' }, rows);
   list.addEventListener('keydown', (event) => rove(rows, event, 'ArrowUp', 'ArrowDown'));
-  return { el: list, focus: () => (rows.find((row) => row.getAttribute('aria-checked') === 'true') ?? rows[0])?.focus() };
+  return { el: list, focus: () => focusChecked(rows) };
 }
 
 export const menuControl: Control = ({ catalog, kind, value, pick }) =>
   createMenu(
     kind.options.map((option) => ({ value: option.value, label: sentenceCase(option.label), note: option.note, icon: badgeSticker(catalog, kind.id, option.value, null) })),
     value,
-    (next) => pick(next),
+    pick,
   );

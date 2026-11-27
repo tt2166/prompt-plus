@@ -1,4 +1,5 @@
 import { el, on } from './dom.js';
+import { clamp } from './maths.js';
 
 interface OpenOptions {
   readonly label: string;
@@ -24,8 +25,11 @@ export class PopoverLayer {
   readonly el: HTMLDivElement;
   private popover: HTMLDivElement | null = null;
   private anchor: HTMLElement | null = null;
+  private anchoredAt: { readonly left: number; readonly top: number } | null = null;
   private onClose: (() => void) | null = null;
   private readonly cleanups: Array<() => void>;
+  focusHost: (() => void) | null = null;
+  quiet = false;
 
   constructor() {
     this.el = el('div', 'pp-layer pp-scope');
@@ -64,8 +68,6 @@ export class PopoverLayer {
     this.reposition();
   }
 
-  private anchoredAt: { readonly left: number; readonly top: number } | null = null;
-
   follow(): void {
     if (!this.popover || !this.anchor || !this.anchoredAt) return;
     const anchor = this.anchor.getBoundingClientRect();
@@ -98,7 +100,7 @@ export class PopoverLayer {
     const fitsBelow = anchor.bottom + GAP + height <= window.innerHeight - GUTTER;
     const fitsAbove = anchor.top - GAP - height >= GUTTER;
     const above = !fitsBelow && fitsAbove;
-    const left = Math.max(GUTTER, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - GUTTER));
+    const left = clamp(anchor.left + anchor.width / 2 - width / 2, GUTTER, window.innerWidth - width - GUTTER);
     const top = above ? anchor.top - GAP - height : anchor.bottom + GAP;
     this.popover.style.left = `${left}px`;
     this.popover.style.top = `${top}px`;
@@ -128,10 +130,6 @@ export class PopoverLayer {
     done?.();
     if (returnFocus && !this.quiet) this.focusHost?.();
   }
-
-  focusHost: (() => void) | null = null;
-
-  quiet = false;
 
   destroy(): void {
     this.close();

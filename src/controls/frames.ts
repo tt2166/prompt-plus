@@ -1,17 +1,24 @@
 import { lightScene } from '../art/light.js';
 import { el } from '../core/dom.js';
+import { clamp } from '../core/maths.js';
 import { sentenceCase } from '../core/text.js';
-import { rove, type Control } from './types.js';
+import { MOTION, sprung } from './motion.js';
+import { radioGroup } from './radio.js';
+import type { Control } from './types.js';
 
 const MORNING = 1;
 const ROOM = 18;
 const SHAPE = 19;
 const SPRING = { stiffness: 240, damping: 29, step: 1 / 240, longest: 0.064, near: 0.003, still: 0.02 } as const;
 const SAME = 0.01;
-const MOTION = '(prefers-reduced-motion: no-preference)';
+
+const sidesOf = (value: string): readonly [number, number] => {
+  const [across = 1, down = 1] = value.split(':').map(Number);
+  return [across, down];
+};
 
 const ratioOf = (value: string): number => {
-  const [across = 1, down = 1] = value.split(':').map(Number);
+  const [across, down] = sidesOf(value);
   return across / down;
 };
 
@@ -30,7 +37,7 @@ export const framesControl: Control = ({ kind, value, pick }) => {
   ]);
   const stage = el('div', 'pp-frames__stage', { 'aria-hidden': 'true' }, [scene.el, window_]);
   const chips = options.map((option, index) => {
-    const [across = 1, down = 1] = option.value.split(':').map(Number);
+    const [across, down] = sidesOf(option.value);
     const shape = el('span', 'pp-frames__shape', { 'aria-hidden': 'true' });
     shape.style.setProperty('--pp-shape-w', `${((SHAPE * across) / Math.max(across, down)).toFixed(1)}px`);
     shape.style.setProperty('--pp-shape-h', `${((SHAPE * down) / Math.max(across, down)).toFixed(1)}px`);
@@ -47,8 +54,7 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     });
     return chip;
   });
-  const row = el('div', 'pp-frames__row', { role: 'radiogroup', 'aria-label': kind.title }, chips);
-  row.addEventListener('keydown', (event) => rove(chips, event, 'ArrowLeft', 'ArrowRight'));
+  const row = radioGroup('pp-frames__row', kind.title, chips);
   row.addEventListener('pointerleave', () => glide(chosen));
   const root = el('div', 'pp-frames', undefined, [stage, row]);
 
@@ -56,7 +62,7 @@ export const framesControl: Control = ({ kind, value, pick }) => {
   let frame = 0;
 
   const show = (next: number): void => {
-    position = Math.max(0, Math.min(last, next));
+    position = clamp(next, 0, last);
     const below = Math.floor(position);
     const part = position - below;
     const shape = Math.exp((logs[below] ?? 0) * (1 - part) + (logs[Math.min(last, below + 1)] ?? 0) * part);
@@ -92,14 +98,8 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     root.dataset['state'] = 'framing';
     before = performance.now();
     const step = (now: number): void => {
-      let left = Math.min(SPRING.longest, (now - before) / 1000);
+      [spot, speed] = sprung(SPRING, spot, speed, goal, (now - before) / 1000);
       before = now;
-      while (left > 0) {
-        const slice = Math.min(left, SPRING.step);
-        speed += (SPRING.stiffness * (goal - spot) - SPRING.damping * speed) * slice;
-        spot += speed * slice;
-        left -= slice;
-      }
       if (Math.abs(goal - spot) < SPRING.near && Math.abs(speed) < SPRING.still) {
         spot = goal;
         speed = 0;
@@ -117,7 +117,6 @@ export const framesControl: Control = ({ kind, value, pick }) => {
   function glide(target: number): void {
     if (target !== goal || Math.abs(position - target) > SAME) move(target);
   }
-
 
   show(chosen);
   return {

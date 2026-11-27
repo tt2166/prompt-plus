@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-type Attrs = Readonly<Record<string, string | number | boolean>>;
+export type Attrs = Readonly<Record<string, string | number | boolean>>;
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, attrs?: Attrs, children?: ReadonlyArray<Node | string>): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);

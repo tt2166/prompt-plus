@@ -1,4 +1,5 @@
-import type { ArtProvider, Preset, ExtensionKind, ExtensionOption, Wardrobe } from '../types.js';
+import type { ArtProvider, ExtensionKind, ExtensionOption, Preset, Wardrobe } from '../types.js';
+import { escapeForPattern } from './text.js';
 
 export interface Catalog {
   readonly kinds: ReadonlyArray<ExtensionKind>;
@@ -13,8 +14,6 @@ export interface Catalog {
   shownLabel(kind: string, value: string): string;
   valueIn(markdown: string, kind: string): string | null;
 }
-
-const escapeForPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function createCatalog(preset: Preset): Catalog {
   const byId = new Map<string, ExtensionKind>(preset.kinds.map((kind) => [kind.id, kind]));

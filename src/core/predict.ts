@@ -4,8 +4,9 @@ import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/
 
 import { badgeSticker } from './art.js';
 import type { Catalog } from './catalog.js';
-import { BADGE_BOUNDARY, quickChoices, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
 import { el, on } from './dom.js';
+import { clamp } from './maths.js';
+import { BADGE_BOUNDARY, quickChoices, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
 import type { PopoverLayer } from './popover-layer.js';
 import { sentenceCase } from './text.js';
 
@@ -22,6 +23,9 @@ const LOOK_BEHIND = 60;
 const IDLE: PredictState = { items: [], index: 0, cursor: 0, dismissed: false };
 const key = new PluginKey<PredictState>('ppPredict');
 
+export const charBefore = (node: ProseNode, at: number): string => node.textBetween(Math.max(0, at - 1), at, undefined, BADGE_BOUNDARY);
+export const charAfter = (node: ProseNode, at: number): string => node.textBetween(at, Math.min(node.content.size, at + 1), undefined, BADGE_BOUNDARY);
+
 function segmentAt(state: EditorState): { readonly segment: string; readonly paragraphStart: boolean; readonly cursor: number } | null {
   const { selection } = state;
   if (!(selection instanceof TextSelection) || !selection.empty) return null;
@@ -29,8 +33,8 @@ function segmentAt(state: EditorState): { readonly segment: string; readonly par
   const parent = $from.parent;
   if (!parent.isTextblock || parent.type.spec.code) return null;
   const offset = $from.parentOffset;
-  const next = parent.textBetween(offset, Math.min(parent.content.size, offset + 1), undefined, BADGE_BOUNDARY);
-  if (next && !/[\s.,;:!?)]/.test(next)) return null;
+  const next = charAfter(parent, offset);
+  if (next && !WORD_END.test(next)) return null;
   const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
   const segment = before.slice(before.lastIndexOf(BADGE_BOUNDARY) + 1);
   return { segment, paragraphStart: segment.length === offset, cursor: selection.from };
@@ -51,27 +55,19 @@ export function takenKinds(doc: ProseNode, single: ReadonlySet<string>): Readonl
   return taken;
 }
 
-function read(state: EditorState, words: WordEngine | null, grammar: Grammar): PredictState {
-  const { selection } = state;
-  if (!(selection instanceof TextSelection) || !selection.empty) return IDLE;
-  const { $from } = selection;
-  const parent = $from.parent;
-  if (!parent.isTextblock || parent.type.spec.code) return IDLE;
-  const offset = $from.parentOffset;
-  const next = parent.textBetween(offset, Math.min(parent.content.size, offset + 1), undefined, BADGE_BOUNDARY);
-  if (next && !/[\s.,;:!?)]/.test(next)) return IDLE;
-  const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
-  const segment = before.slice(before.lastIndexOf(BADGE_BOUNDARY) + 1);
+function read(state: EditorState, words: WordEngine, grammar: Grammar): PredictState {
+  const at = segmentAt(state);
+  if (!at) return IDLE;
   const taken = takenKinds(state.doc, grammar.catalog.single);
-  const items = grammar.matcher.suggest(segment, words, segment.length === offset).filter((item) => item.type !== 'extension' || !taken.has(item.kind.id));
-  return items.length === 0 ? IDLE : { items, index: 0, cursor: selection.from, dismissed: false };
+  const items = grammar.matcher.suggest(at.segment, words, at.paragraphStart).filter((item) => item.type !== 'extension' || !taken.has(item.kind.id));
+  return items.length === 0 ? IDLE : { items, index: 0, cursor: at.cursor, dismissed: false };
 }
 
 const isActive = (state: PredictState): boolean => state.items.length > 0 && !state.dismissed;
 
-function convertTail(transaction: Transaction, extensionType: NodeType | null, grammar: Grammar): Transaction {
+function convertTail(transaction: Transaction, extensionType: NodeType, grammar: Grammar): Transaction {
   const { $from } = transaction.selection;
-  if (!extensionType || !$from.parent.isTextblock) return transaction;
+  if (!$from.parent.isTextblock) return transaction;
   const offset = $from.parentOffset;
   const before = $from.parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
   const match = grammar.matcher.pattern.exec(before);
@@ -82,7 +78,7 @@ function convertTail(transaction: Transaction, extensionType: NodeType | null, g
   return transaction.replaceWith(start, end, extensionType.create({ kind: found.kind.id, value: found.option.value }));
 }
 
-function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType | null, grammar: Grammar, wholePhrase = true, focus = true): void {
+function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, grammar: Grammar, wholePhrase = true, focus = true): void {
   const { state } = view;
   if (suggestion.type === 'word' || suggestion.type === 'fix') {
     const after = suggestion.type === 'word' && wholePhrase && suggestion.after ? ` ${suggestion.after}` : '';
@@ -90,17 +86,16 @@ function accept(view: EditorView, suggestion: Suggestion, cursor: number, extens
     if (focus) view.focus();
     return;
   }
-  if (!extensionType) return;
   const node = extensionType.create({ kind: suggestion.kind.id, value: suggestion.option.value });
   const transaction = state.tr.replaceWith(cursor - suggestion.matched, cursor, node);
   const after = transaction.selection.from;
-  const following = transaction.doc.textBetween(after, Math.min(transaction.doc.content.size, after + 1), undefined, BADGE_BOUNDARY);
-  if (!following || !/[\s.,;:!?)]/.test(following)) transaction.insertText(' ');
+  const following = charAfter(transaction.doc, after);
+  if (!following || !WORD_END.test(following)) transaction.insertText(' ');
   view.dispatch(transaction);
   if (focus) view.focus();
 }
 
-export function acceptSuggestion(view: EditorView, extensionType: NodeType | null, grammar: Grammar): boolean {
+export function acceptSuggestion(view: EditorView, extensionType: NodeType, grammar: Grammar): boolean {
   const current = key.getState(view.state);
   const top = current && isActive(current) ? current.items[current.index] : undefined;
   if (!current || !top) return false;
@@ -109,11 +104,10 @@ export function acceptSuggestion(view: EditorView, extensionType: NodeType | nul
 }
 
 function ghost(suggestion: Suggestion): HTMLElement {
-  const node = el('span', 'pp-ghost', { contenteditable: 'false', 'aria-hidden': 'true', 'data-type': suggestion.type }, [
+  return el('span', 'pp-ghost', { contenteditable: 'false', 'aria-hidden': 'true', 'data-type': suggestion.type }, [
     el('span', 'pp-ghost__text', undefined, [suggestion.type === 'fix' ? suggestion.text : `${suggestion.completion}${suggestion.type === 'word' && suggestion.after ? ` ${suggestion.after}` : ''}`]),
     el('kbd', 'pp-ghost__key', undefined, ['tab']),
   ]);
-  return node;
 }
 
 function marked(label: string, length: number): ReadonlyArray<Node | string> {
@@ -131,7 +125,7 @@ function row(suggestion: ExtensionSuggestion, index: number, catalog: Catalog): 
   ]);
 }
 
-export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: () => NodeType | null, words: WordEngine | null, strip: HTMLElement | null): Plugin<PredictState> {
+export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine, strip: HTMLElement | null): Plugin<PredictState> {
   return new Plugin<PredictState>({
     key,
     state: {
@@ -167,11 +161,11 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         if (!top) return false;
         const count = current.items.length;
         if (event.key === 'Tab' || (event.key === 'Enter' && top.type === 'extension')) {
-          accept(view, top, current.cursor, extensionType(), grammar);
+          accept(view, top, current.cursor, extensionType, grammar);
           return true;
         }
         if (event.key === 'ArrowRight' && (top.completion.length > 0 || top.type === 'fix')) {
-          accept(view, top, current.cursor, extensionType(), grammar, false);
+          accept(view, top, current.cursor, extensionType, grammar, false);
           return true;
         }
         if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && top.type === 'extension' && count > 1) {
@@ -205,7 +199,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         if (!current || !top || list.hidden) return;
         const anchor = latest.coordsAtPos(current.cursor - top.matched);
         const width = list.offsetWidth;
-        list.style.left = `${Math.max(8, Math.min(anchor.left - 8, window.innerWidth - width - 8))}px`;
+        list.style.left = `${clamp(anchor.left - 8, 8, window.innerWidth - width - 8)}px`;
         list.style.top = `${anchor.bottom + 10}px`;
       };
       const stopScroll = on(window, 'scroll', (event) => {
@@ -228,7 +222,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
               item.addEventListener('mousedown', (event) => {
                 event.preventDefault();
                 const state = key.getState(view.state);
-                if (state) accept(view, suggestion, state.cursor, extensionType(), grammar);
+                if (state) accept(view, suggestion, state.cursor, extensionType, grammar);
               });
               item.addEventListener('mouseenter', () => {
                 const state = key.getState(latest.state);
@@ -260,7 +254,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
               const state = view.state;
               const now = segmentAt(state);
               if (!now) return;
-              view.dispatch(convertTail(state.tr.insertText(`${word} `, now.cursor - choices.matched, now.cursor), extensionType(), grammar));
+              view.dispatch(convertTail(state.tr.insertText(`${word} `, now.cursor - choices.matched, now.cursor), extensionType, grammar));
               view.focus();
             });
             return chip;

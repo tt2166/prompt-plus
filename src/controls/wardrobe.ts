@@ -1,9 +1,12 @@
 import { badgeSticker } from '../core/art.js';
 import type { Garment, Pieces, Slot, Wardrobe } from '../types.js';
 import { el } from '../core/dom.js';
+import { clamp } from '../core/maths.js';
 import { sentenceCase } from '../core/text.js';
 import { menuControl } from './menu.js';
-import { rove, type Control, type ControlContext, type ControlView } from './types.js';
+import { MOTION, sprung } from './motion.js';
+import { radioGroup } from './radio.js';
+import type { Control, ControlContext, ControlView } from './types.js';
 
 interface Wheel {
   readonly slot: Slot;
@@ -18,7 +21,6 @@ interface Wheel {
 
 const SLOT_SIZES: Readonly<Record<Slot, number>> = { head: 48, top: 66, bottom: 58, feet: 50 };
 const SLOT_NAMES: Readonly<Record<Slot, string>> = { head: 'Hat', top: 'Top', bottom: 'Bottoms', feet: 'Shoes' };
-const MOTION = '(prefers-reduced-motion: no-preference)';
 const CELL_FALLBACK = 76;
 const LOCK_PX = 6;
 const CLICK_SLOP_PX = 4;
@@ -95,12 +97,12 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
   const cellOf = (wheel: Wheel): number => wheel.items[0]?.offsetWidth || CELL_FALLBACK;
   const lastOf = (wheel: Wheel): number => (wheel.rack.length - 1) * cellOf(wheel);
   const indexOf = (wheel: Wheel, id: string | null): number => wheel.rack.findIndex((garment) => garment.id === id);
-  const nearestTo = (wheel: Wheel, position: number): number => Math.max(0, Math.min(wheel.rack.length - 1, Math.round(position / cellOf(wheel))));
+  const nearestTo = (wheel: Wheel, position: number): number => clamp(Math.round(position / cellOf(wheel)), 0, wheel.rack.length - 1);
 
   function place(wheel: Wheel, position: number): void {
+    const cell = cellOf(wheel);
     wheel.position = position;
     wheel.track.style.transform = `translate3d(${(-position).toFixed(2)}px,0,0)`;
-    const cell = cellOf(wheel);
     wheel.items.forEach((item, index) => {
       item.style.setProperty('--pp-far', Math.min(2, Math.abs(index * cell - position) / cell).toFixed(3));
     });
@@ -126,15 +128,9 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     let velocity = speed;
     let before = performance.now();
     const tick = (now: number): void => {
-      let left = Math.min(SPRING.longest, (now - before) / 1000);
+      const [position, faster] = sprung(SPRING, wheel.position, velocity, to, (now - before) / 1000);
       before = now;
-      let position = wheel.position;
-      while (left > 0) {
-        const step = Math.min(left, SPRING.step);
-        velocity += (-SPRING.stiffness * (position - to) - SPRING.damping * velocity) * step;
-        position += velocity * step;
-        left -= step;
-      }
+      velocity = faster;
       if (Math.abs(position - to) < SPRING.near && Math.abs(velocity) < SPRING.still) {
         place(wheel, to);
         stop(wheel);
@@ -173,7 +169,7 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
   }
 
   function choose(wheel: Wheel, index: number): void {
-    land(wheel, Math.max(0, Math.min(wheel.rack.length - 1, index)), 0);
+    land(wheel, clamp(index, 0, wheel.rack.length - 1), 0);
   }
 
   function landingFor(wheel: Wheel, startIndex: number, speed: number): number {
@@ -181,7 +177,7 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     if (Math.abs(speed) < FLICK_SPEED) return nearest;
     const step = Math.sign(speed);
     const passed = (nearest - startIndex) * step;
-    return Math.max(0, Math.min(wheel.rack.length - 1, passed > 0 ? nearest : startIndex + step));
+    return clamp(passed > 0 ? nearest : startIndex + step, 0, wheel.rack.length - 1);
   }
 
   function grab(wheel: Wheel): void {
@@ -327,11 +323,9 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     commit();
   }
 
-  const cast = el('div', 'pp-wardrobe__people', { role: 'radiogroup', 'aria-label': 'Whose wardrobe' }, people);
-  cast.addEventListener('keydown', (event) => rove(people, event, 'ArrowLeft', 'ArrowRight'));
-  const presets = el('div', 'pp-wardrobe__sets', { role: 'radiogroup', 'aria-label': 'Outfits' }, chips);
-  presets.addEventListener('keydown', (event) => rove(chips, event, 'ArrowLeft', 'ArrowRight'));
-  const root = el('div', 'pp-wardrobe', undefined, [cast, closet, presets]);
+  const cast = radioGroup('pp-wardrobe__people', 'Whose wardrobe', people);
+  const sets = radioGroup('pp-wardrobe__sets', 'Outfits', chips);
+  const root = el('div', 'pp-wardrobe', undefined, [cast, closet, sets]);
 
   wheels = wardrobe.slots.map(wheelFor);
   closet.replaceChildren(...wheels.map((wheel) => wheel.el));

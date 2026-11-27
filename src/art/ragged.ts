@@ -1,3 +1,5 @@
+import { clamp } from '../core/maths.js';
+import { sheetOf } from './canvas.js';
 import { wornAt } from './grains.js';
 import { grain } from './paint.js';
 
@@ -13,10 +15,8 @@ const masks = new Map<number, string | null>();
 
 function raggedMask(size: number): string | null {
   const side = size * SHARPNESS;
-  const sheet = document.createElement('canvas');
-  sheet.width = sheet.height = side;
-  const pen = sheet.getContext('2d');
-  if (!pen) return null;
+  const sheet = sheetOf(side, side);
+  if (!sheet) return null;
   const mask = new ImageData(side, side);
   const margin = MARGIN * SHARPNESS;
   const soft = SOFT * SHARPNESS;
@@ -31,12 +31,12 @@ function raggedMask(size: number): string | null {
         mask.data[at] = 255;
         continue;
       }
-      const reach = Math.max(0, Math.min(1, inside / soft + (wornAt(column, row, SEED) - 0.5) * WOBBLE));
+      const reach = clamp(inside / soft + (wornAt(column, row, SEED) - 0.5) * WOBBLE, 0, 1);
       if (grain(column, row, SEED) < reach * reach * (3 - 2 * reach)) mask.data[at] = 255;
     }
   }
-  pen.putImageData(mask, 0, 0);
-  return sheet.toDataURL('image/png');
+  sheet.pen.putImageData(mask, 0, 0);
+  return sheet.canvas.toDataURL('image/png');
 }
 
 export function raggedEdge(element: HTMLElement, size: number): void {

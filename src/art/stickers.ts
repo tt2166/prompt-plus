@@ -28,8 +28,10 @@ const KIND_SHAPES: Readonly<Record<string, string>> = {
     '<path class="a-orange" d="M3 9.200H7L12.400 4.600V19.400L7 14.800H3Q2 14.800 2 13.800V10.200Q2 9.200 3 9.200Z"/><path class="a-shine" d="M3 9.200H7L12.400 4.600V8.400L7.400 12.200H2Z"/><path class="a-green" d="M15 8.600Q17.200 12 15 15.400L16.400 16.400Q19.200 12 16.400 7.600Z"/><path class="a-blue" d="M17.800 5.800Q22.200 12 17.800 18.200L19.200 19.200Q24.200 12 19.200 4.800Z"/>',
 };
 
+export const sticker = (shapes: string, className = 'pp-art'): SVGSVGElement => art(dieCut(shapes), className, '-3 -3 30 30');
+
 export function kindSticker(kind: string): SVGSVGElement {
-  return art(dieCut(KIND_SHAPES[kind] ?? KIND_SHAPES['intent'] ?? ''), 'pp-art', '-3 -3 30 30');
+  return sticker(KIND_SHAPES[kind] ?? KIND_SHAPES['intent'] ?? '');
 }
 
 export const GLYPHS = {

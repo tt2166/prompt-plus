@@ -4,21 +4,9 @@ import { EVERYDAY_SENTENCES, TRAINING_PROMPTS } from '../model/corpus.js';
 import { GENERAL_WORDS } from '../model/lexicon.js';
 import { PROMPT_WORDS } from '../model/vocabulary.js';
 import { PLAIN_WORDS } from '../model/words.js';
+import { sentenceCase } from './text.js';
 
-export interface CompleterTuning {
-  readonly completeConfidence: number;
-  readonly confidenceByLength: ReadonlyArray<number>;
-  readonly nextConfidence: number;
-  readonly discount: number;
-  readonly evidenceWeight: number;
-  readonly phraseConfidence: number;
-  readonly typoWeight: number;
-  readonly phraseLength: number;
-  readonly unigramFromData: boolean;
-  readonly determinerClash: number;
-}
-
-const DEFAULT_TUNING: CompleterTuning = {
+const TUNING = {
   completeConfidence: 0.5,
   confidenceByLength: [0.7, 0.6, 0.5],
   nextConfidence: 0.5,
@@ -27,13 +15,10 @@ const DEFAULT_TUNING: CompleterTuning = {
   phraseLength: 3,
   discount: 0.75,
   evidenceWeight: 100,
-  unigramFromData: false,
   determinerClash: 0.02,
-};
+} as const;
 
 const START = '^';
-const UNIGRAM_KEY = '*';
-const UNSEEN_SHARE = 0.05;
 const MAX_ORDER = 3;
 const INDEX_KEY_LENGTH = 2;
 const MAX_CANDIDATES = 200;
@@ -172,8 +157,8 @@ class Ngrams {
 }
 
 export interface CompleterSources {
-  readonly labels?: ReadonlyArray<string>;
-  readonly corpus?: ReadonlyArray<string>;
+  readonly labels: ReadonlyArray<string>;
+  readonly corpus: ReadonlyArray<string>;
 }
 
 function rankedWords(labels: ReadonlyArray<string>): string[] {
@@ -193,50 +178,74 @@ function rankedWords(labels: ReadonlyArray<string>): string[] {
   return [...weight.entries()].sort((first, second) => first[1] - second[1]).map((entry) => entry[0]);
 }
 
+interface Lexicon {
+  readonly key: string;
+  readonly words: ReadonlyArray<string>;
+  readonly rank: ReadonlyMap<string, number>;
+  readonly index: ReadonlyMap<string, ReadonlyArray<number>>;
+  readonly harmonic: number;
+  predictor: Predictor | null;
+  users: number;
+}
+
+const lexicons = new Map<string, Lexicon>();
+
+function borrowedLexicon(labels: ReadonlyArray<string>): Lexicon {
+  const key = labels.join('\n');
+  const known = lexicons.get(key);
+  if (known) {
+    known.users += 1;
+    return known;
+  }
+  const words = rankedWords(labels);
+  const rank = new Map<string, number>();
+  const index = new Map<string, number[]>();
+  words.forEach((word, position) => {
+    rank.set(word, position + 1);
+    for (const start of new Set([word.slice(0, 1), word.slice(0, INDEX_KEY_LENGTH)])) {
+      const bucket = index.get(start);
+      if (bucket) bucket.push(position);
+      else index.set(start, [position]);
+    }
+  });
+  const lexicon: Lexicon = { key, words, rank, index, harmonic: Math.log(words.length) + 0.5772, predictor: null, users: 1 };
+  lexicons.set(key, lexicon);
+  return lexicon;
+}
+
+function returnedLexicon(lexicon: Lexicon): void {
+  lexicon.users -= 1;
+  if (lexicon.users === 0) lexicons.delete(lexicon.key);
+}
+
 interface History {
   readonly keys: ReadonlyArray<string>;
   readonly previous: string;
 }
 
 export class Completer {
-  private readonly tuning: CompleterTuning;
+  private readonly lexicon: Lexicon;
   private readonly words: ReadonlyArray<string>;
-  private readonly rank = new Map<string, number>();
-  private readonly index = new Map<string, number[]>();
+  private readonly rank: ReadonlyMap<string, number>;
+  private readonly index: ReadonlyMap<string, ReadonlyArray<number>>;
   private readonly model = new Ngrams();
   private readonly proper = new Set<string>();
   private readonly apostrophes = new Map<string, string>();
   private readonly harmonic: number;
+  private readonly corpus: ReadonlyArray<string>;
   private predictor: Predictor | null = null;
   private alive = true;
   private startTimer = 0;
   private learnTimer = 0;
-  private readonly started: Promise<void>;
-  private resolveStart: () => void = () => undefined;
 
-  private readonly corpus: ReadonlyArray<string>;
-
-  constructor(sources: CompleterSources = {}, tuning: Partial<CompleterTuning> = {}) {
-    this.corpus = sources.corpus ?? [];
-    this.tuning = { ...DEFAULT_TUNING, ...tuning };
-    this.words = rankedWords(sources.labels ?? []);
-    this.harmonic = Math.log(this.words.length) + 0.5772;
-    this.words.forEach((word, position) => {
-      this.rank.set(word, position + 1);
-      for (const key of new Set([word.slice(0, 1), word.slice(0, INDEX_KEY_LENGTH)])) {
-        const bucket = this.index.get(key);
-        if (bucket) bucket.push(position);
-        else this.index.set(key, [position]);
-      }
-    });
-    this.started = new Promise((resolve) => {
-      this.resolveStart = resolve;
-    });
+  constructor(sources: CompleterSources) {
+    this.corpus = sources.corpus;
+    this.lexicon = borrowedLexicon(sources.labels);
+    this.words = this.lexicon.words;
+    this.rank = this.lexicon.rank;
+    this.index = this.lexicon.index;
+    this.harmonic = this.lexicon.harmonic;
     this.startTimer = window.setTimeout(() => void this.start(), START_DELAY_MS);
-  }
-
-  whenReady(): Promise<void> {
-    return this.started;
   }
 
   completeWord(typed: string, before: string): string | null {
@@ -254,14 +263,14 @@ export class Completer {
       }
     }
     if (!best || best === prefix || total === 0) return null;
-    const needed = this.tuning.confidenceByLength[Math.min(prefix.length, this.tuning.confidenceByLength.length) - 1] ?? this.tuning.completeConfidence;
+    const needed = TUNING.confidenceByLength[Math.min(prefix.length, TUNING.confidenceByLength.length) - 1] ?? TUNING.completeConfidence;
     return bestChance / total >= needed ? this.natural(best) : null;
   }
 
   nextWord(before: string): string | null {
     const history = this.history(before);
     let best = '';
-    let bestChance = this.tuning.nextConfidence;
+    let bestChance: number = TUNING.nextConfidence;
     for (const word of this.followers(history)) {
       const value = this.chance(word, history);
       if (value >= bestChance) {
@@ -275,11 +284,11 @@ export class Completer {
   phrase(before: string, first: string): string[] {
     const extra: string[] = [];
     let text = `${before}${first} `;
-    while (extra.length < this.tuning.phraseLength) {
+    while (extra.length < TUNING.phraseLength) {
       const history = this.history(text);
       const longer = history.keys.slice(1).map((key) => this.model.get(key)).filter((context) => context !== undefined);
       let best = '';
-      let bestChance = this.tuning.phraseConfidence;
+      let bestChance: number = TUNING.phraseConfidence;
       for (const word of this.followers(history)) {
         if (!longer.some((context) => context.counts.has(word))) continue;
         const value = this.chance(word, history);
@@ -326,7 +335,7 @@ export class Completer {
       if (!this.rank.has(word) || word[0] !== wrong[0]) continue;
       const distance = typoCost(wrong, word);
       if (distance > budget) continue;
-      const cost = this.tuning.typoWeight * distance - Math.log(this.chance(word, history));
+      const cost = TUNING.typoWeight * distance - Math.log(this.chance(word, history));
       if (cost < bestCost) {
         best = word;
         bestCost = cost;
@@ -361,15 +370,17 @@ export class Completer {
   }
 
   destroy(): void {
+    if (!this.alive) return;
     this.alive = false;
     window.clearTimeout(this.startTimer);
     window.clearTimeout(this.learnTimer);
     this.predictor = null;
+    returnedLexicon(this.lexicon);
   }
 
   private natural(word: string): string {
     if (word === 'i' || word.startsWith("i'")) return `I${word.slice(1)}`;
-    return this.proper.has(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+    return this.proper.has(word) ? sentenceCase(word) : word;
   }
 
   private isWordForm(word: string): boolean {
@@ -418,17 +429,17 @@ export class Completer {
       const context = this.model.get(key);
       if (!context || context.total === 0) continue;
       const count = context.counts.get(word);
-      const keptAfterDiscount = Math.max(context.kept - this.tuning.discount * context.counts.size, 0);
+      const keptAfterDiscount = Math.max(context.kept - TUNING.discount * context.counts.size, 0);
       const fromLower = (1 - keptAfterDiscount / context.total) * value;
       if (count === undefined) value = Math.min(fromLower, context.cutoff / context.total);
-      else value = Math.max(count - this.tuning.discount, 0) / context.total + fromLower;
+      else value = Math.max(count - TUNING.discount, 0) / context.total + fromLower;
     }
     return value * this.agreement(word, history.previous);
   }
 
   private agreement(word: string, previous: string): number {
-    if (DETERMINERS.has(previous) && NEVER_AFTER_DETERMINER.has(word)) return this.tuning.determinerClash;
-    if (QUANTIFIERS.has(previous) && PRONOUNS.has(word)) return this.tuning.determinerClash;
+    if (DETERMINERS.has(previous) && NEVER_AFTER_DETERMINER.has(word)) return TUNING.determinerClash;
+    if (QUANTIFIERS.has(previous) && PRONOUNS.has(word)) return TUNING.determinerClash;
     const many = MANY.has(previous);
     if (!many && !ONE.has(previous) && !PLAIN_VERB_NEXT.has(previous)) return 1;
     const hasShorterForm = word.endsWith('s') && !word.endsWith('ss') && (this.rank.has(word.slice(0, -1)) || (word.endsWith('es') && this.rank.has(word.slice(0, -2))));
@@ -438,12 +449,8 @@ export class Completer {
   }
 
   private alone(word: string): number {
-    const unigrams = this.tuning.unigramFromData ? this.model.get(UNIGRAM_KEY) : undefined;
     const rank = this.rank.get(word);
-    const fromRank = rank === undefined ? UNKNOWN_WORD_CHANCE : 1 / (rank * this.harmonic);
-    if (!unigrams) return fromRank;
-    const count = unigrams.counts.get(word);
-    return count === undefined ? (1 - unigrams.kept / unigrams.total) * fromRank + UNSEEN_SHARE * fromRank : count / unigrams.total;
+    return rank === undefined ? UNKNOWN_WORD_CHANCE : 1 / (rank * this.harmonic);
   }
 
   private startingWith(prefix: string): ReadonlyArray<string> {
@@ -467,9 +474,9 @@ export class Completer {
       const bare = word.replace("'", '');
       if (word.includes("'") && !this.isWord(bare) && !this.apostrophes.has(bare)) this.apostrophes.set(bare, word);
     }
-    for (const prompt of [...TRAINING_PROMPTS, ...EVERYDAY_SENTENCES, ...this.corpus]) this.model.add([START, ...wordsIn(prompt)], this.tuning.evidenceWeight, false);
-    this.predictor = createErrorTolerantPredictor({ lexicon: [...this.words], maxEditDistance: 2, maxPredictions: 24 });
-    this.resolveStart();
+    for (const prompt of [...TRAINING_PROMPTS, ...EVERYDAY_SENTENCES, ...this.corpus]) this.model.add([START, ...wordsIn(prompt)], TUNING.evidenceWeight, false);
+    this.lexicon.predictor ??= createErrorTolerantPredictor({ lexicon: [...this.words], maxEditDistance: 2, maxPredictions: 24 });
+    this.predictor = this.lexicon.predictor;
   }
 
   private learnNow(text: string): void {
@@ -477,7 +484,7 @@ export class Completer {
       const sentence = wordsIn(part);
       const last = sentence[sentence.length - 1];
       if (last && !this.isWord(last)) sentence.pop();
-      if (sentence.length > 0) this.model.add([START, ...sentence], this.tuning.evidenceWeight, true);
+      if (sentence.length > 0) this.model.add([START, ...sentence], TUNING.evidenceWeight, true);
     }
   }
 }
