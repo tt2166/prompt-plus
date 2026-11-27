@@ -1,0 +1,57 @@
+{
+  "name": "predictive-prompt-box",
+  "version": "0.1.0",
+  "description": "A prompt box that turns plain words into interactive tags as you type, with a small in-browser prediction engine and playful picker controls. Framework-free TypeScript.",
+  "license": "MIT",
+  "author": "T (tt2166)",
+  "repository": { "type": "git", "url": "git+https://github.com/tt2166/predictive-prompt-box.git" },
+  "homepage": "https://github.com/tt2166/predictive-prompt-box#readme",
+  "bugs": { "url": "https://github.com/tt2166/predictive-prompt-box/issues" },
+  "keywords": ["prompt", "prompt-box", "autocomplete", "prediction", "markdown", "web-component", "ai", "ui"],
+  "type": "module",
+  "sideEffects": ["**/*.css"],
+  "files": ["dist", "src", "THIRD-PARTY.md"],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./presets/family": {
+      "source": "./src/presets/family/index.ts",
+      "types": "./dist/types/presets/family/index.d.ts",
+      "default": "./dist/presets/family.js"
+    },
+    "./style.css": {
+      "source": "./src/style.css",
+      "default": "./dist/style.css"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc -p tsconfig.json --noEmit && node tools/check.mjs",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "build:example": "vite build --mode example",
+    "build:lexicon": "node scripts/build-lexicon.mjs",
+    "build:model": "node scripts/build-model.mjs",
+    "prepublishOnly": "npm run check && npm run build"
+  },
+  "dependencies": {
+    "@milkdown/kit": "7.23.0",
+    "@willwade/ppmpredictor": "0.0.13",
+    "p5.brush": "3.0.0",
+    "remark-directive": "4.0.0"
+  },
+  "devDependencies": {
+    "naughty-words": "1.2.0",
+    "popular-english-words": "1.0.2",
+    "subtlex-word-frequencies": "2.0.0",
+    "tatoeba-sentence-pairs-in-mandarin-chinese-english": "0.20260520.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
+  }
+}

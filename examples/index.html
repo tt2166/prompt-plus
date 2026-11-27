@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Predictive Prompt Box</title>
+    <link rel="stylesheet" href="./example.css">
+  </head>
+  <body>
+    <main class="example">
+      <h1 class="example__title">Predictive Prompt Box</h1>
+      <p class="example__lede">Type plain words. Known words turn into tags, and each tag opens its own control.</p>
+      <section class="example__section">
+        <h2 class="example__heading">Web component</h2>
+        <prompt-box id="element" label="Image prompt"></prompt-box>
+      </section>
+      <section class="example__section">
+        <h2 class="example__heading">Function</h2>
+        <div id="function"></div>
+      </section>
+      <section class="example__section">
+        <h2 class="example__heading">Stored as Markdown</h2>
+        <pre class="example__output" id="output"></pre>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
