@@ -85,7 +85,7 @@ Each extension has a **kind** (character, place, time of day, and so on). The ki
 
 1. **Plain Markdown underneath.** Each prompt extension is a [Markdown directive](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444): `:kind[label]`, for example `:lighting[golden hour]`. An extension that belongs to another extension carries it as an attribute: `:outfit[rainy day]{who=kai}`. The visual controls only read and write this text.
 2. **Words turn into prompt extensions.** When you finish a word or phrase that matches an option label or alias (`golden hour` is an alias of the Evening option), it becomes a prompt extension.
-3. **Suggestions.** As you type, the box shows a grey ghost completion (press **Tab** or **→** to take it), a list of matching extensions (**↑ ↓** to move, **Enter** or **Tab** to take one), or a typo fix.
+3. **Suggestions.** As you type, the box shows a grey ghost completion (press **Tab** or **→** to take it), a list of matching extensions (**↑ ↓** to move, **Enter** or **Tab** to take one), or a typo fix. After the first word of a longer phrase and a space (`golden `), the list offers the rest (`golden hour`). When a common word fits better (`midd` → middle), the ghost completes the word and the list still offers the extension (`midday`). The name of a kind (`ratio`, `style`, or one of its `keywords`) offers that kind; **Tab** takes it, **Enter** does not.
 4. **Popovers.** Click a badge, or select it and press **Enter**, to open its popover. The arrow keys move between the choices, and **Tab** leaves the group. **Esc** closes it. **Backspace** in the popover removes the extension.
 5. **Prediction engine.** A 20,000-word vocabulary and a 4-gram model built from public-domain books and everyday sentences rank the next word. A suggestion appears only when the engine is sure enough: 70 % after one letter, 60 % after two, 50 % after three. Typos are matched with a keyboard-aware edit distance. Words you type are learned for the session.
 6. **Submit.** The round arrow button, or **Ctrl/⌘ + Enter**, calls `onSubmit` with the Markdown.
@@ -136,6 +136,7 @@ const mood: ExtensionKind = {
 | `control` | Which control the popover shows: see below. |
 | `options` | The choices. `label` is the text in the prompt, `aliases` are other words that turn into this option, `note` is shown under it in lists. |
 | `follows` | Optional. The id of another kind this extension belongs to. The outfit kind follows `who`, so an outfit knows whose clothes to show. |
+| `keywords` | Optional. Words that name the kind, such as `ratio` or `aspect ratio`. The title is one already. When you type one, the suggestion list offers the kind; **Tab** or a click puts an empty extension there and opens its popover (or opens the one the prompt has, for a kind that appears once). A keyword never turns into a badge by itself. |
 | `onlyWith` | Optional. `{ kind, value }`: show this kind in the + menu when that other extension has that value, or when the prompt does not have that other extension yet. Video length does not show when the intent is an image. |
 
 ### Controls

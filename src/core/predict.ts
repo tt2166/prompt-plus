@@ -2,7 +2,7 @@ import type { Node as ProseNode, NodeType } from '@milkdown/kit/prose/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view';
 
-import { badgeSticker } from './art.js';
+import { badgeSticker, kindIcon } from './art.js';
 import type { Catalog } from './catalog.js';
 import { el, on } from './dom.js';
 import { clamp } from './maths.js';
@@ -47,6 +47,27 @@ export interface Grammar {
   readonly matcher: Matcher;
 }
 
+export type ChooseKind = (kind: string, from: number, to: number) => void;
+
+function valueOfKind(doc: ProseNode, kind: string): string | null {
+  let found: string | null = null;
+  doc.descendants((node) => {
+    if (found !== null) return false;
+    if (node.attrs['kind'] === kind && typeof node.attrs['value'] === 'string' && node.attrs['value'] !== '') found = node.attrs['value'];
+    return found === null;
+  });
+  return found;
+}
+
+function fits(doc: ProseNode, suggestion: Suggestion, taken: ReadonlySet<string>): boolean {
+  if (suggestion.type !== 'extension') return true;
+  if (suggestion.option !== null) return !taken.has(suggestion.kind.id);
+  const needs = suggestion.kind.onlyWith;
+  if (!needs) return true;
+  const current = valueOfKind(doc, needs.kind);
+  return current === null || current === needs.value;
+}
+
 export function takenKinds(doc: ProseNode, single: ReadonlySet<string>): ReadonlySet<string> {
   const taken = new Set<string>();
   doc.descendants((node) => {
@@ -61,7 +82,7 @@ function read(state: EditorState, words: WordEngine, grammar: Grammar): PredictS
   const at = segmentAt(state);
   if (!at) return IDLE;
   const taken = takenKinds(state.doc, grammar.catalog.single);
-  const items = grammar.matcher.suggest(at.segment, words, at.paragraphStart).filter((item) => item.type !== 'extension' || !taken.has(item.kind.id));
+  const items = grammar.matcher.suggest(at.segment, words, at.paragraphStart).filter((item) => fits(state.doc, item, taken));
   return items.length === 0 ? IDLE : { items, index: 0, cursor: at.cursor, dismissed: false };
 }
 
@@ -80,12 +101,16 @@ function convertTail(transaction: Transaction, extensionType: NodeType, grammar:
   return transaction.replaceWith(start, end, extensionType.create({ kind: found.kind.id, value: found.option.value }));
 }
 
-function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, grammar: Grammar, wholePhrase = true, focus = true): void {
+function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, grammar: Grammar, chooseKind: ChooseKind, wholePhrase = true, focus = true): void {
   const { state } = view;
   if (suggestion.type === 'word' || suggestion.type === 'fix') {
     const after = suggestion.type === 'word' && wholePhrase && suggestion.after ? ` ${suggestion.after}` : '';
     view.dispatch(convertTail(state.tr.insertText(`${suggestion.text}${after} `, cursor - suggestion.matched, cursor), extensionType, grammar));
     if (focus) view.focus();
+    return;
+  }
+  if (suggestion.option === null) {
+    chooseKind(suggestion.kind.id, cursor - suggestion.matched, cursor);
     return;
   }
   const node = extensionType.create({ kind: suggestion.kind.id, value: suggestion.option.value });
@@ -97,11 +122,11 @@ function accept(view: EditorView, suggestion: Suggestion, cursor: number, extens
   if (focus) view.focus();
 }
 
-export function acceptSuggestion(view: EditorView, extensionType: NodeType, grammar: Grammar): boolean {
+export function acceptSuggestion(view: EditorView, extensionType: NodeType, grammar: Grammar, chooseKind: ChooseKind): boolean {
   const current = key.getState(view.state);
   const top = current && isActive(current) ? current.items[current.index] : undefined;
   if (!current || !top) return false;
-  accept(view, top, current.cursor, extensionType, grammar, true, false);
+  accept(view, top, current.cursor, extensionType, grammar, chooseKind, true, false);
   return true;
 }
 
@@ -117,17 +142,19 @@ function marked(label: string, length: number): ReadonlyArray<Node | string> {
 }
 
 function row(suggestion: ExtensionSuggestion, index: number, catalog: Catalog): HTMLElement {
-  const title = sentenceCase(suggestion.option.label);
-  const startsWithTyped = suggestion.completion.length > 0 && suggestion.option.label.toLowerCase().endsWith(suggestion.completion.toLowerCase());
-  const label = startsWithTyped ? marked(title, suggestion.matched) : [title];
-  return el('div', 'pp-suggest__row', { role: 'option', 'aria-selected': 'false', 'data-index': index, 'data-kind': suggestion.kind.id }, [
-    el('span', 'pp-suggest__sticker', undefined, [badgeSticker(catalog, suggestion.kind.id, suggestion.option.value, null)]),
-    el('span', 'pp-suggest__text', undefined, [el('span', 'pp-suggest__label', undefined, [...label]), el('span', 'pp-suggest__note', undefined, [suggestion.option.note])]),
-    el('span', 'pp-suggest__kind', undefined, [suggestion.kind.title]),
+  const { kind, option } = suggestion;
+  const name = option ? option.label : kind.title;
+  const title = sentenceCase(name);
+  const startsWithTyped = suggestion.completion.length > 0 && name.toLowerCase().endsWith(suggestion.completion.toLowerCase());
+  const label = startsWithTyped && name.length >= suggestion.matched ? marked(title, name.length - suggestion.completion.length) : [title];
+  return el('div', 'pp-suggest__row', { role: 'option', 'aria-selected': 'false', 'data-index': index, 'data-kind': kind.id, ...(option ? {} : { 'data-choose': 'true' }) }, [
+    el('span', 'pp-suggest__sticker', undefined, [option ? badgeSticker(catalog, kind.id, option.value, null) : kindIcon(catalog, kind.id)]),
+    el('span', 'pp-suggest__text', undefined, [el('span', 'pp-suggest__label', undefined, [...label]), el('span', 'pp-suggest__note', undefined, [option ? option.note : kind.hint])]),
+    el('span', 'pp-suggest__kind', undefined, [option ? kind.title : 'Choose']),
   ]);
 }
 
-export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine): Plugin<PredictState> {
+export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine, chooseKind: ChooseKind): Plugin<PredictState> {
   return new Plugin<PredictState>({
     key,
     state: {
@@ -147,7 +174,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         if (!current || !isActive(current)) return null;
         const top = current.items[current.index];
         if (!top) return null;
-        const decorations = [Decoration.widget(current.cursor, () => ghost(top), { side: 1, key: `${top.type}:${top.type === 'extension' ? top.option.value : top.text}:${top.completion}`, ignoreSelection: true })];
+        const decorations = [Decoration.widget(current.cursor, () => ghost(top), { side: 1, key: `${top.type}:${top.type === 'extension' ? `${top.kind.id}/${top.option?.value ?? ''}` : top.text}:${top.completion}`, ignoreSelection: true })];
         if (top.type === 'extension') decorations.push(Decoration.inline(current.cursor - top.matched, current.cursor, { class: 'pp-pending' }));
         if (top.type === 'word' && top.matched > 0) {
           const start = current.cursor - top.matched;
@@ -162,15 +189,15 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         const top = current.items[current.index];
         if (!top) return false;
         const count = current.items.length;
-        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && top.type === 'extension')) {
-          accept(view, top, current.cursor, extensionType, grammar);
+        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && top.type === 'extension' && top.takesEnter)) {
+          accept(view, top, current.cursor, extensionType, grammar, chooseKind);
           return true;
         }
         if (event.key === 'ArrowRight' && (top.completion.length > 0 || top.type === 'fix')) {
-          accept(view, top, current.cursor, extensionType, grammar, false);
+          accept(view, top, current.cursor, extensionType, grammar, chooseKind, false);
           return true;
         }
-        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && top.type === 'extension' && count > 1) {
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && current.items.some((item) => item.type === 'extension') && count > 1) {
           const step = event.key === 'ArrowDown' ? 1 : -1;
           view.dispatch(view.state.tr.setMeta(key, { type: 'move', index: (current.index + step + count) % count }));
           return true;
@@ -195,6 +222,13 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
       layer.el.append(list);
       let shown: ReadonlyArray<Suggestion> = [];
       let latest = editorView;
+      let pointerAt = '';
+      const pointerMoved = (event: PointerEvent): boolean => {
+        const at = `${event.screenX},${event.screenY}`;
+        const moved = pointerAt !== '' && at !== pointerAt;
+        pointerAt = at;
+        return moved;
+      };
       const place = (): void => {
         const current = key.getState(latest.state);
         const top = current?.items[current.index];
@@ -213,7 +247,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
       const render = (view: EditorView): void => {
         latest = view;
         const current = key.getState(view.state);
-        const extensions = current && isActive(current) ? current.items.filter((item): item is ExtensionSuggestion => item.type === 'extension') : [];
+        const extensions = current && isActive(current) ? current.items.flatMap((item, index) => (item.type === 'extension' ? [{ item, index }] : [])) : [];
         if (!current || extensions.length === 0) {
           list.hidden = true;
           shown = [];
@@ -222,14 +256,15 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         if (shown !== current.items) {
           shown = current.items;
           list.replaceChildren(
-            ...extensions.map((suggestion, index) => {
+            ...extensions.map(({ item: suggestion, index }) => {
               const item = row(suggestion, index, grammar.catalog);
               item.addEventListener('mousedown', (event) => {
                 event.preventDefault();
                 const state = key.getState(view.state);
-                if (state) accept(view, suggestion, state.cursor, extensionType, grammar);
+                if (state) accept(view, suggestion, state.cursor, extensionType, grammar, chooseKind);
               });
-              item.addEventListener('mouseenter', () => {
+              item.addEventListener('pointermove', (event) => {
+                if (!pointerMoved(event)) return;
                 const state = key.getState(latest.state);
                 if (state && state.index !== index) latest.dispatch(latest.state.tr.setMeta(key, { type: 'move', index }));
               });

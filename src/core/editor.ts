@@ -341,6 +341,15 @@ function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: Popove
   });
 }
 
+function sameExtensionBefore(doc: ProseNode, from: number, kind: string, value: string): number | null {
+  const $from = doc.resolve(from);
+  const offset = $from.parentOffset;
+  const spaces = /\s*$/.exec($from.parent.textBetween(0, offset, undefined, BADGE_BOUNDARY))?.[0].length ?? 0;
+  if (spaces === 0) return null;
+  const before = doc.resolve(from - spaces).nodeBefore;
+  return before && isExtension(before) && before.attrs.kind === kind && before.attrs.value === value ? from - spaces : null;
+}
+
 function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
   return $inputRule(
     (ctx) =>
@@ -349,6 +358,8 @@ function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
         if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
         const from = start + (match[1] ?? '').length;
         if (from > end) return null;
+        const previous = sameExtensionBefore(state.doc, from, found.kind.id, found.option.value);
+        if (previous !== null) return state.tr.delete(previous, end).insertText(match[3] ?? '');
         const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
         return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
       }),
@@ -497,7 +508,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(sentenceStarts)
     .use(selectedBadges)
     .use(ownerStickers(catalog))
-    .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer)))
+    .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer, (kind, from, to) => add(kind, { from, to }))))
     .create();
   const editor = await made.catch((error: unknown) => {
     completer.destroy();
@@ -525,11 +536,12 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     touched = true;
   });
 
-  const add = (kindId: string): void =>
+  const add = (kindId: string, replacing?: { readonly from: number; readonly to: number }): void =>
     editor.action((ctx) => {
       const view = ctx.get(editorViewCtx);
       const kind = catalog.kindOf(kindId);
       if (!kind) return;
+      if (replacing) view.dispatch(view.state.tr.delete(replacing.from, replacing.to));
       const existing = catalog.single.has(kindId) ? extensionAt(kindId) : null;
       if (existing !== null) {
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, existing)).scrollIntoView());
@@ -538,7 +550,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       }
       const { doc, selection } = view.state;
       const end = doc.lastChild?.isTextblock ? doc.content.size - 1 : doc.content.size;
-      const wanted = doc.resolve(kind.role === 'intent' ? 1 : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from);
+      const wanted = doc.resolve(kind.role === 'intent' ? 1 : replacing ? replacing.from : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from);
       const at = wanted.parent.type.spec.code ? wanted.after() : wanted.parent.inlineContent ? wanted.pos : Selection.near(wanted, kind.role === 'intent' ? 1 : -1).from;
       const before = charBefore(doc, at);
       const after = charAfter(doc, at);
@@ -577,7 +589,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
         if (!handled) view.dispatch(typed());
       }
     },
-    accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), grammar)),
+    accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), grammar, (kind, from, to) => add(kind, { from, to }))),
     open: (kindId, nth = 0) => {
       const view = viewOf();
       const pos = extensionAt(kindId, nth);

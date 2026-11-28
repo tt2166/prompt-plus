@@ -11,12 +11,25 @@ interface Phrase {
   readonly isLabel: boolean;
 }
 
+interface KindWord {
+  readonly text: string;
+  readonly display: string;
+  readonly kind: ExtensionKind;
+}
+
 export interface ExtensionSuggestion {
   readonly type: 'extension';
   readonly kind: ExtensionKind;
-  readonly option: ExtensionOption;
+  readonly option: ExtensionOption | null;
   readonly matched: number;
   readonly completion: string;
+  readonly takesEnter: boolean;
+}
+
+interface Match {
+  readonly suggestion: ExtensionSuggestion;
+  readonly text: string;
+  readonly isLabel: boolean;
 }
 
 export interface WordSuggestion {
@@ -40,6 +53,8 @@ const MAX_RESULTS = 6;
 const MAX_TAIL_WORDS = 4;
 const STRONG_LABEL_LENGTH = 3;
 const STRONG_ALIAS_LENGTH = 4;
+const LOOSE_LENGTH = 3;
+const CONTINUED_LENGTH = 4;
 
 export const BADGE_BOUNDARY = '￼';
 export const WORD_END = /[\s.,;:!?)]/;
@@ -95,31 +110,50 @@ export function createMatcher(catalog: Catalog): Matcher {
     .map(escapeForPattern)
     .join('|');
   const pattern = new RegExp(`(^|[\\s(${BADGE_BOUNDARY}])(${alternation || '(?!)'})(${WORD_END.source})$`, 'i');
-  const extensionMatches = (tail: string, singleWord: boolean): ReadonlyArray<ExtensionSuggestion> => {
+  const kindWords: ReadonlyArray<KindWord> = catalog.kinds.flatMap((kind) =>
+    [kind.title, ...(kind.keywords ?? [])].map((word) => ({ text: word.toLowerCase(), display: word.toLowerCase(), kind })),
+  );
+  const extensionMatches = (tail: string, singleWord: boolean, takesEnter: boolean): ReadonlyArray<Match> => {
     const wanted = tail.toLowerCase();
-    const ranked: Array<{ readonly rank: number; readonly suggestion: ExtensionSuggestion }> = [];
+    const ranked: Array<{ readonly rank: number; readonly match: Match }> = [];
     const seen = new Set<string>();
-    const add = (phrase: Phrase, rank: number, completion: string): void => {
-      const key = `${phrase.kind.id}:${phrase.option.value}`;
+    const add = (key: string, rank: number, match: Match): void => {
       if (seen.has(key)) return;
       seen.add(key);
-      ranked.push({ rank, suggestion: { type: 'extension', kind: phrase.kind, option: phrase.option, matched: tail.length, completion } });
+      ranked.push({ rank, match });
     };
-    for (const phrase of phrases) if (phrase.isLabel && phrase.text.startsWith(wanted)) add(phrase, 0, phrase.display.slice(tail.length));
-    for (const phrase of phrases) if (!phrase.isLabel && phrase.text.startsWith(wanted)) add(phrase, 1, phrase.display.slice(tail.length));
+    const optionMatch = (phrase: Phrase, rank: number, completion: string): void =>
+      add(`${phrase.kind.id}:${phrase.option.value}`, rank, { text: phrase.text, isLabel: phrase.isLabel, suggestion: { type: 'extension', kind: phrase.kind, option: phrase.option, matched: tail.length, completion, takesEnter } });
+    for (const phrase of phrases) if (phrase.isLabel && phrase.text.startsWith(wanted)) optionMatch(phrase, 0, phrase.display.slice(tail.length));
+    for (const phrase of phrases) if (!phrase.isLabel && phrase.text.startsWith(wanted)) optionMatch(phrase, 1, phrase.display.slice(tail.length));
     if (singleWord && wanted.length >= 3) {
-      for (const phrase of phrases) if (phrase.isLabel && phrase.text.includes(` ${wanted}`)) add(phrase, 2, '');
+      for (const phrase of phrases) if (phrase.isLabel && phrase.text.includes(` ${wanted}`)) optionMatch(phrase, 2, '');
     }
-    return ranked.sort((first, second) => first.rank - second.rank).map((entry) => entry.suggestion);
+    for (const word of kindWords) {
+      if (word.text.startsWith(wanted)) add(`${word.kind.id}:`, 3, { text: word.text, isLabel: false, suggestion: { type: 'extension', kind: word.kind, option: null, matched: tail.length, completion: word.display.slice(tail.length), takesEnter: false } });
+    }
+    return ranked.sort((first, second) => first.rank - second.rank).map((entry) => entry.match);
+  };
+  const suggestionsOf = (matches: ReadonlyArray<Match>): ReadonlyArray<ExtensionSuggestion> => matches.slice(0, MAX_RESULTS).map((match) => match.suggestion);
+
+  const continuations = (segment: string): ReadonlyArray<ExtensionSuggestion> => {
+    for (const tail of tails(segment)) {
+      const words = tail.trim();
+      if (words.length < CONTINUED_LENGTH && !/\s/.test(words)) continue;
+      const matches = extensionMatches(tail, false, false).filter((match) => match.text.length > tail.length);
+      if (matches.length > 0) return suggestionsOf(matches);
+    }
+    return [];
   };
 
   const suggest = (segment: string, words: WordEngine, paragraphStart: boolean): ReadonlyArray<Suggestion> => {
     if (segment.length === 0) return [];
     if (/\s$/.test(segment)) {
+      const continued = /[A-Za-z'] $/.test(segment) ? continuations(segment) : [];
       const next = /[A-Za-z'] $/.test(segment) ? words.nextWord(segment) : null;
-      if (!next) return [];
-      const after = words.phrase(segment, next).join(' ');
-      return [{ type: 'word', text: next, matched: 0, completion: next, ...(after ? { after } : {}) }];
+      const after = next ? words.phrase(segment, next).join(' ') : '';
+      const nextWord: ReadonlyArray<Suggestion> = next ? [{ type: 'word', text: next, matched: 0, completion: next, ...(after ? { after } : {}) }] : [];
+      return [...continued, ...nextWord];
     }
     const typed = /[A-Za-z']+$/.exec(segment)?.[0] ?? '';
     const lead = segment.slice(0, segment.length - typed.length);
@@ -128,27 +162,26 @@ export function createMatcher(catalog: Catalog): Matcher {
       if (wordGuess === undefined) wordGuess = typed ? words.completeWord(typed, lead) : null;
       return wordGuess;
     };
-    const agreesWithWord = (label: string, wanted: string): boolean => {
+    const agreesWithWord = (text: string, wanted: string): boolean => {
       const guess = completedWord()?.toLowerCase();
-      return !guess || label.split(' ').some((part) => part.startsWith(wanted) && part === guess);
+      return !guess || text.split(' ').some((part) => part.startsWith(wanted) && part === guess);
     };
     const candidates = tails(segment);
     let looseExtensions: ReadonlyArray<ExtensionSuggestion> = [];
     for (const tail of candidates) {
       const singleWord = !/\s/.test(tail);
       if (singleWord && tail.length < 2) continue;
-      const extensions = extensionMatches(tail, singleWord);
-      if (extensions.length === 0) continue;
+      const matches = extensionMatches(tail, singleWord, true);
+      if (matches.length === 0) continue;
       const wanted = tail.toLowerCase();
-      const strong = extensions.some((extension) => {
-        const label = extension.option.label.toLowerCase();
-        if (label === wanted || extension.option.aliases.some((alias) => alias.toLowerCase() === wanted)) return true;
-        if (extension.completion.length === 0) return false;
-        if (!(label.startsWith(wanted) ? wanted.length >= STRONG_LABEL_LENGTH : wanted.length >= STRONG_ALIAS_LENGTH)) return false;
-        return !singleWord || agreesWithWord(label, wanted);
+      const strong = matches.some((match) => {
+        if (match.text === wanted) return true;
+        if (match.suggestion.completion.length === 0) return false;
+        if (wanted.length < (match.isLabel ? STRONG_LABEL_LENGTH : STRONG_ALIAS_LENGTH)) return false;
+        return !singleWord || agreesWithWord(match.text, wanted);
       });
-      if (strong) return extensions.slice(0, MAX_RESULTS);
-      if (tail.length >= STRONG_ALIAS_LENGTH) looseExtensions = extensions.slice(0, MAX_RESULTS);
+      if (strong) return suggestionsOf(matches);
+      if (tail.length >= LOOSE_LENGTH && looseExtensions.length === 0) looseExtensions = suggestionsOf(matches).map((suggestion) => ({ ...suggestion, takesEnter: false }));
     }
     for (const tail of candidates) {
       if (tail.length < 3 || !/\s/.test(tail)) continue;
@@ -156,7 +189,7 @@ export function createMatcher(catalog: Catalog): Matcher {
       const phrase = PHRASES_OF_WORDS.find((entry) => entry.startsWith(wanted) && entry.length > wanted.length);
       if (!phrase) continue;
       const text = cased(phrase, tail, startsSentence(segment.slice(0, segment.length - tail.length), paragraphStart));
-      return [{ type: 'word', text, matched: tail.length, completion: text.slice(tail.length) }];
+      return [{ type: 'word', text, matched: tail.length, completion: text.slice(tail.length) }, ...looseExtensions];
     }
     if (!typed || insideCode(segment)) return looseExtensions;
     const sentenceStart = startsSentence(lead, paragraphStart);
@@ -164,7 +197,7 @@ export function createMatcher(catalog: Catalog): Matcher {
     if (completed) {
       const text = cased(completed, typed, sentenceStart);
       const after = words.phrase(lead, text).join(' ');
-      return [{ type: 'word', text, matched: typed.length, completion: text.slice(typed.length), ...(after ? { after } : {}) }];
+      return [{ type: 'word', text, matched: typed.length, completion: text.slice(typed.length), ...(after ? { after } : {}) }, ...looseExtensions];
     }
     if (looseExtensions.length > 0) return looseExtensions;
     if (/^i(?:'[a-z]+)?$/.test(typed)) return [{ type: 'fix', text: `I${typed.slice(1)}`, matched: typed.length, completion: '' }];

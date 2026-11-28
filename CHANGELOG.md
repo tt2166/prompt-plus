@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Autocomplete for prompt extensions:
+
+- **Kind words.** Typing the name of a kind (`ratio`, `style`, `outfit`, `time of day`) offers that kind. **Tab** or a click puts an empty extension there and opens its popover; for a kind that appears once, it opens the one the prompt already has. A kind word never turns into a badge by itself, and **Enter** does not take it. A new optional kind field, `keywords`, adds more words (`aspect ratio`, `clothes`, `lighting`).
+- **Two-word phrases.** After the first word and a space (`golden `, `rainy `, `make an `), the list offers the rest of the phrase (`golden hour`). Words shorter than four letters do not start this, so `at ` and `no ` stay quiet.
+- **Aliases.** A partly typed alias now wins when the word engine guesses that same word (`moth` → mother → Mum). Before, the guess was compared with the option's label, so these aliases were never offered.
+- **Word and extension together.** When a common word fits better (`midd` → middle), the ghost completes the word and the list still offers the extension (`midday`); **↓** moves to it.
+- **No repeat badge.** A phrase that names the extension right before it is merged into that extension (`felt tip marker` makes one Marker badge, not two).
+- A row in the suggestion list is chosen by hover only when the pointer really moves, so a list that opens under a still pointer does not change the suggestion.
+- The family preset knows more ways to say its options: `sunrise`, `16x9`, `widescreen`, `two images`, `8 seconds`, `dolly in`, `soundtrack`, `no audio`, and more.
+
 ## 0.2.0
 
 The project is now **Prompt+**. A tag and its popup are now one thing, a **prompt extension**: a badge in the text and a popover that opens from it. Names change to match. This breaks code that uses the old names.
