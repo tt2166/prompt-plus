@@ -163,6 +163,7 @@
 .pp-ghost{display:inline-flex;align-items:center;gap:.36em;color:var(--pp-ink-3);line-height:1.2;white-space:pre;pointer-events:none;user-select:none;-webkit-user-select:none}
 .pp-ghost[data-type="extension"]{padding:.16em .36em .16em 0;border:1.5px dashed var(--pp-ink-3);border-left:0;border-radius:0 .5em .5em 0}
 .pp-ghost[data-type="word"] .pp-ghost__key{display:none}
+.pp-ghost__text:empty::before{content:"\200b"}
 .pp-ghost[data-type="fix"]{margin-left:.3em}
 .pp-ghost[data-type="fix"] .pp-ghost__text::before{content:"\2192\00a0"}
 .pp-capital{text-transform:uppercase}
