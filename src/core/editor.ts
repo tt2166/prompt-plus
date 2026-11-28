@@ -2,13 +2,13 @@ import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, remarkStr
 import { history } from '@milkdown/kit/plugin/history';
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener';
 import { commonmark, imageSchema } from '@milkdown/kit/preset/commonmark';
-import { InputRule, undoInputRule } from '@milkdown/kit/prose/inputrules';
+import { undoInputRule } from '@milkdown/kit/prose/inputrules';
 import { keymap } from '@milkdown/kit/prose/keymap';
 import type { Node as ProseNode } from '@milkdown/kit/prose/model';
 import { NodeSelection, Plugin, Selection, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import type { EditorView } from '@milkdown/kit/prose/view';
-import { $inputRule, $node, $prose, $remark, $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
+import { $node, $prose, $remark, $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
 import directive from 'remark-directive';
 
 import { CONTROLS } from '../controls/index.js';
@@ -18,7 +18,7 @@ import type { Catalog } from './catalog.js';
 import { Completer } from './complete.js';
 import { el, on } from './dom.js';
 import type { PopoverLayer } from './popover-layer.js';
-import { acceptSuggestion, charAfter, charBefore, predictPlugin, takenKinds, type Grammar } from './predict.js';
+import { acceptSuggestion, charAfter, charBefore, predictPlugin, type Grammar } from './predict.js';
 import { BADGE_BOUNDARY, WORD_END } from './search.js';
 import { startsSentence } from './text.js';
 
@@ -253,8 +253,16 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
     layer.close();
     view.focus();
   });
+  const asText = el('button', 'pp-popover__text', { type: 'button' }, ['Use as plain text']);
+  asText.addEventListener('click', () => {
+    const at = here();
+    if (at === null) return;
+    extensionToText(catalog, view, at);
+    layer.close();
+    view.focus();
+  });
   const focusedBefore = document.activeElement;
-  layer.open(dom, control.el, {
+  layer.open(dom, el('div', 'pp-popover__body', undefined, [control.el, asText]), {
     label: kind.title,
     control: kind.control,
     kind: kind.id,
@@ -267,6 +275,19 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
   if (!layer.quiet || !(document.activeElement instanceof HTMLElement) || !layer.el.contains(document.activeElement)) return;
   document.activeElement.blur();
   if (focusedBefore instanceof HTMLElement && focusedBefore !== view.dom && focusedBefore.isConnected) focusedBefore.focus({ preventScroll: true });
+}
+
+function extensionToText(catalog: Catalog, view: EditorView, pos: number): void {
+  const node = view.state.doc.nodeAt(pos);
+  if (!node || !isExtension(node)) return;
+  const value = String(node.attrs.value);
+  if (value === '') {
+    removeExtension(view, pos);
+    return;
+  }
+  const text = catalog.labelOf(String(node.attrs.kind), value);
+  const transaction = view.state.tr.replaceWith(pos, pos + node.nodeSize, view.state.schema.text(text));
+  view.dispatch(transaction.setSelection(TextSelection.create(transaction.doc, pos + text.length)));
 }
 
 function removeExtension(view: EditorView, pos: number): void {
@@ -339,31 +360,6 @@ function badgeView(catalog: Catalog, extensionNode: ExtensionNode, layer: Popove
       ignoreMutation: () => true,
     };
   });
-}
-
-function sameExtensionBefore(doc: ProseNode, from: number, kind: string, value: string): number | null {
-  const $from = doc.resolve(from);
-  const offset = $from.parentOffset;
-  const spaces = /\s*$/.exec($from.parent.textBetween(0, offset, undefined, BADGE_BOUNDARY))?.[0].length ?? 0;
-  if (spaces === 0) return null;
-  const before = doc.resolve(from - spaces).nodeBefore;
-  return before && isExtension(before) && before.attrs.kind === kind && before.attrs.value === value ? from - spaces : null;
-}
-
-function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
-  return $inputRule(
-    (ctx) =>
-      new InputRule(grammar.matcher.pattern, (state, match, start, end) => {
-        const found = grammar.matcher.phraseFor(match[2] ?? '');
-        if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
-        const from = start + (match[1] ?? '').length;
-        if (from > end) return null;
-        const previous = sameExtensionBefore(state.doc, from, found.kind.id, found.option.value);
-        if (previous !== null) return state.tr.delete(previous, end).insertText(match[3] ?? '');
-        const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
-        return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
-      }),
-  );
 }
 
 function ownerStickers(catalog: Catalog) {
@@ -503,7 +499,6 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(extensionNode)
     .use(badgeView(catalog, extensionNode, layer))
     .use(extensionKeys(catalog, layer))
-    .use(convertRule(grammar, extensionNode))
     .use(onePerKind(catalog))
     .use(sentenceStarts)
     .use(selectedBadges)
@@ -589,7 +584,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
         if (!handled) view.dispatch(typed());
       }
     },
-    accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), grammar, (kind, from, to) => add(kind, { from, to }))),
+    accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), (kind, from, to) => add(kind, { from, to }))),
     open: (kindId, nth = 0) => {
       const view = viewOf();
       const pos = extensionAt(kindId, nth);

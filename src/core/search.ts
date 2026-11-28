@@ -1,7 +1,7 @@
 import { PLAIN_WORDS } from '../model/words.js';
 import type { ExtensionKind, ExtensionOption } from '../types.js';
 import type { Catalog } from './catalog.js';
-import { escapeForPattern, sentenceCase } from './text.js';
+import { sentenceCase } from './text.js';
 
 interface Phrase {
   readonly text: string;
@@ -23,7 +23,6 @@ export interface ExtensionSuggestion {
   readonly option: ExtensionOption | null;
   readonly matched: number;
   readonly completion: string;
-  readonly takesEnter: boolean;
 }
 
 interface Match {
@@ -91,8 +90,6 @@ function cased(word: string, typed: string, sentenceStart: boolean): string {
 }
 
 export interface Matcher {
-  readonly pattern: RegExp;
-  phraseFor(text: string): { readonly kind: ExtensionKind; readonly option: ExtensionOption } | undefined;
   suggest(segment: string, words: WordEngine, paragraphStart: boolean): ReadonlyArray<Suggestion>;
 }
 
@@ -103,17 +100,10 @@ export function createMatcher(catalog: Catalog): Matcher {
       ...option.aliases.map((alias) => ({ text: alias.toLowerCase(), display: alias, kind, option, isLabel: false })),
     ]),
   );
-  const byText = new Map<string, Phrase>();
-  for (const phrase of phrases) if (!byText.has(phrase.text)) byText.set(phrase.text, phrase);
-  const alternation = [...byText.keys()]
-    .sort((first, second) => second.length - first.length)
-    .map(escapeForPattern)
-    .join('|');
-  const pattern = new RegExp(`(^|[\\s(${BADGE_BOUNDARY}])(${alternation || '(?!)'})(${WORD_END.source})$`, 'i');
   const kindWords: ReadonlyArray<KindWord> = catalog.kinds.flatMap((kind) =>
     [kind.title, ...(kind.keywords ?? [])].map((word) => ({ text: word.toLowerCase(), display: word.toLowerCase(), kind })),
   );
-  const extensionMatches = (tail: string, singleWord: boolean, takesEnter: boolean): ReadonlyArray<Match> => {
+  const extensionMatches = (tail: string, singleWord: boolean): ReadonlyArray<Match> => {
     const wanted = tail.toLowerCase();
     const ranked: Array<{ readonly rank: number; readonly match: Match }> = [];
     const seen = new Set<string>();
@@ -123,14 +113,14 @@ export function createMatcher(catalog: Catalog): Matcher {
       ranked.push({ rank, match });
     };
     const optionMatch = (phrase: Phrase, rank: number, completion: string): void =>
-      add(`${phrase.kind.id}:${phrase.option.value}`, rank, { text: phrase.text, isLabel: phrase.isLabel, suggestion: { type: 'extension', kind: phrase.kind, option: phrase.option, matched: tail.length, completion, takesEnter } });
+      add(`${phrase.kind.id}:${phrase.option.value}`, rank, { text: phrase.text, isLabel: phrase.isLabel, suggestion: { type: 'extension', kind: phrase.kind, option: phrase.option, matched: tail.length, completion } });
     for (const phrase of phrases) if (phrase.isLabel && phrase.text.startsWith(wanted)) optionMatch(phrase, 0, phrase.display.slice(tail.length));
     for (const phrase of phrases) if (!phrase.isLabel && phrase.text.startsWith(wanted)) optionMatch(phrase, 1, phrase.display.slice(tail.length));
     if (singleWord && wanted.length >= 3) {
       for (const phrase of phrases) if (phrase.isLabel && phrase.text.includes(` ${wanted}`)) optionMatch(phrase, 2, '');
     }
     for (const word of kindWords) {
-      if (word.text.startsWith(wanted)) add(`${word.kind.id}:`, 3, { text: word.text, isLabel: false, suggestion: { type: 'extension', kind: word.kind, option: null, matched: tail.length, completion: word.display.slice(tail.length), takesEnter: false } });
+      if (word.text.startsWith(wanted)) add(`${word.kind.id}:`, 3, { text: word.text, isLabel: false, suggestion: { type: 'extension', kind: word.kind, option: null, matched: tail.length, completion: word.display.slice(tail.length) } });
     }
     return ranked.sort((first, second) => first.rank - second.rank).map((entry) => entry.match);
   };
@@ -140,7 +130,7 @@ export function createMatcher(catalog: Catalog): Matcher {
     for (const tail of tails(segment)) {
       const words = tail.trim();
       if (words.length < CONTINUED_LENGTH && !/\s/.test(words)) continue;
-      const matches = extensionMatches(tail, false, false).filter((match) => match.text.length > tail.length);
+      const matches = extensionMatches(tail, false).filter((match) => match.text.length > tail.length);
       if (matches.length > 0) return suggestionsOf(matches);
     }
     return [];
@@ -171,7 +161,7 @@ export function createMatcher(catalog: Catalog): Matcher {
     for (const tail of candidates) {
       const singleWord = !/\s/.test(tail);
       if (singleWord && tail.length < 2) continue;
-      const matches = extensionMatches(tail, singleWord, true);
+      const matches = extensionMatches(tail, singleWord);
       if (matches.length === 0) continue;
       const wanted = tail.toLowerCase();
       const strong = matches.some((match) => {
@@ -181,7 +171,7 @@ export function createMatcher(catalog: Catalog): Matcher {
         return !singleWord || agreesWithWord(match.text, wanted);
       });
       if (strong) return suggestionsOf(matches);
-      if (tail.length >= LOOSE_LENGTH && looseExtensions.length === 0) looseExtensions = suggestionsOf(matches).map((suggestion) => ({ ...suggestion, takesEnter: false }));
+      if (tail.length >= LOOSE_LENGTH && looseExtensions.length === 0) looseExtensions = suggestionsOf(matches);
     }
     for (const tail of candidates) {
       if (tail.length < 3 || !/\s/.test(tail)) continue;
@@ -205,9 +195,5 @@ export function createMatcher(catalog: Catalog): Matcher {
     return fixed ? [{ type: 'fix', text: cased(fixed, typed, sentenceStart), matched: typed.length, completion: '' }] : [];
   };
 
-  return {
-    pattern,
-    phraseFor: (text) => byText.get(text.toLowerCase()),
-    suggest,
-  };
+  return { suggest };
 }

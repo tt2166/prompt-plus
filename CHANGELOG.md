@@ -2,13 +2,22 @@
 
 ## Unreleased
 
+**Words become prompt extensions only when you say so.** This changes how the box behaves.
+
+- A known word or phrase no longer turns into a badge when you type a space or punctuation after it. The box marks it with a dashed outline and a **tab** key cap; **Tab** or a click on the suggestion makes the badge. If you keep typing, it stays plain text.
+- **Enter** makes a new line, unless you moved in the suggestion list (with the arrow keys or the pointer) first; then it takes the row you chose.
+- **Backspace** straight after **Tab** turns the badge back into the words you typed.
+- Every badge popover ends with **Use as plain text**, which turns that badge back into words at any time.
+- **→** takes a word suggestion but no longer an extension.
+- Taking a word suggestion inserts only the word; it no longer turns a phrase before it into a badge.
+- `automation().type()` follows the same rule: typed text stays text. Call `automation().accept()` to take a suggestion.
+
 Autocomplete for prompt extensions:
 
 - **Kind words.** Typing the name of a kind (`ratio`, `style`, `outfit`, `time of day`) offers that kind. **Tab** or a click puts an empty extension there and opens its popover; for a kind that appears once, it opens the one the prompt already has. A kind word never turns into a badge by itself, and **Enter** does not take it. A new optional kind field, `keywords`, adds more words (`aspect ratio`, `clothes`, `lighting`).
 - **Two-word phrases.** After the first word and a space (`golden `, `rainy `, `make an `), the list offers the rest of the phrase (`golden hour`). Words shorter than four letters do not start this, so `at ` and `no ` stay quiet.
 - **Aliases.** A partly typed alias now wins when the word engine guesses that same word (`moth` → mother → Mum). Before, the guess was compared with the option's label, so these aliases were never offered.
 - **Word and extension together.** When a common word fits better (`midd` → middle), the ghost completes the word and the list still offers the extension (`midday`); **↓** moves to it.
-- **No repeat badge.** A phrase that names the extension right before it is merged into that extension (`felt tip marker` makes one Marker badge, not two).
 - A row in the suggestion list is chosen by hover only when the pointer really moves, so a list that opens under a still pointer does not change the suggestion.
 - The family preset knows more ways to say its options: `sunrise`, `16x9`, `widescreen`, `two images`, `8 seconds`, `dolly in`, `soundtrack`, `no audio`, and more.
 

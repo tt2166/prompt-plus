@@ -1,5 +1,6 @@
 import type { Node as ProseNode, NodeType } from '@milkdown/kit/prose/model';
-import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
+import { closeHistory, undo } from '@milkdown/kit/prose/history';
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view';
 
 import { badgeSticker, kindIcon } from './art.js';
@@ -15,14 +16,16 @@ interface PredictState {
   readonly index: number;
   readonly cursor: number;
   readonly dismissed: boolean;
+  readonly chosen: boolean;
+  readonly justTaken: boolean;
 }
 
-type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; readonly index: number };
+type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; readonly index: number } | { readonly type: 'taken' };
 
 const LOOK_BEHIND = 60;
 const LIST_GAP = 10;
 const LIST_GUTTER = 8;
-const IDLE: PredictState = { items: [], index: 0, cursor: 0, dismissed: false };
+const IDLE: PredictState = { items: [], index: 0, cursor: 0, dismissed: false, chosen: false, justTaken: false };
 const key = new PluginKey<PredictState>('ppPredict');
 
 export const charBefore = (node: ProseNode, at: number): string => node.textBetween(Math.max(0, at - 1), at, undefined, BADGE_BOUNDARY);
@@ -68,7 +71,7 @@ function fits(doc: ProseNode, suggestion: Suggestion, taken: ReadonlySet<string>
   return current === null || current === needs.value;
 }
 
-export function takenKinds(doc: ProseNode, single: ReadonlySet<string>): ReadonlySet<string> {
+function takenKinds(doc: ProseNode, single: ReadonlySet<string>): ReadonlySet<string> {
   const taken = new Set<string>();
   doc.descendants((node) => {
     const kind = node.attrs['kind'];
@@ -83,29 +86,16 @@ function read(state: EditorState, words: WordEngine, grammar: Grammar): PredictS
   if (!at) return IDLE;
   const taken = takenKinds(state.doc, grammar.catalog.single);
   const items = grammar.matcher.suggest(at.segment, words, at.paragraphStart).filter((item) => fits(state.doc, item, taken));
-  return items.length === 0 ? IDLE : { items, index: 0, cursor: at.cursor, dismissed: false };
+  return items.length === 0 ? IDLE : { ...IDLE, items, cursor: at.cursor };
 }
 
 const isActive = (state: PredictState): boolean => state.items.length > 0 && !state.dismissed;
 
-function convertTail(transaction: Transaction, extensionType: NodeType, grammar: Grammar): Transaction {
-  const { $from } = transaction.selection;
-  if (!$from.parent.isTextblock) return transaction;
-  const offset = $from.parentOffset;
-  const before = $from.parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
-  const match = grammar.matcher.pattern.exec(before);
-  const found = match ? grammar.matcher.phraseFor(match[2] ?? '') : undefined;
-  if (!match || !found || takenKinds(transaction.doc, grammar.catalog.single).has(found.kind.id)) return transaction;
-  const end = transaction.selection.from - (match[3] ?? '').length;
-  const start = end - (match[2] ?? '').length;
-  return transaction.replaceWith(start, end, extensionType.create({ kind: found.kind.id, value: found.option.value }));
-}
-
-function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, grammar: Grammar, chooseKind: ChooseKind, wholePhrase = true, focus = true): void {
+function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, chooseKind: ChooseKind, wholePhrase = true, focus = true): void {
   const { state } = view;
   if (suggestion.type === 'word' || suggestion.type === 'fix') {
     const after = suggestion.type === 'word' && wholePhrase && suggestion.after ? ` ${suggestion.after}` : '';
-    view.dispatch(convertTail(state.tr.insertText(`${suggestion.text}${after} `, cursor - suggestion.matched, cursor), extensionType, grammar));
+    view.dispatch(state.tr.insertText(`${suggestion.text}${after} `, cursor - suggestion.matched, cursor));
     if (focus) view.focus();
     return;
   }
@@ -118,15 +108,15 @@ function accept(view: EditorView, suggestion: Suggestion, cursor: number, extens
   const after = transaction.selection.from;
   const following = charAfter(transaction.doc, after);
   if (!following || !WORD_END.test(following)) transaction.insertText(' ');
-  view.dispatch(transaction);
+  view.dispatch(closeHistory(transaction).setMeta(key, { type: 'taken' }));
   if (focus) view.focus();
 }
 
-export function acceptSuggestion(view: EditorView, extensionType: NodeType, grammar: Grammar, chooseKind: ChooseKind): boolean {
+export function acceptSuggestion(view: EditorView, extensionType: NodeType, chooseKind: ChooseKind): boolean {
   const current = key.getState(view.state);
   const top = current && isActive(current) ? current.items[current.index] : undefined;
   if (!current || !top) return false;
-  accept(view, top, current.cursor, extensionType, grammar, chooseKind, true, false);
+  accept(view, top, current.cursor, extensionType, chooseKind, true, false);
   return true;
 }
 
@@ -162,7 +152,8 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
       apply(transaction, previous, _old, state) {
         const meta = transaction.getMeta(key) as PredictMeta | undefined;
         if (meta?.type === 'dismiss') return { ...previous, dismissed: true };
-        if (meta?.type === 'move') return { ...previous, index: meta.index };
+        if (meta?.type === 'move') return { ...previous, index: meta.index, chosen: true };
+        if (meta?.type === 'taken') return { ...read(state, words, grammar), justTaken: true };
         if (!transaction.docChanged && !transaction.selectionSet) return previous;
         const next = read(state, words, grammar);
         return previous.dismissed && !transaction.docChanged ? { ...next, dismissed: true } : next;
@@ -185,16 +176,17 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
       },
       handleKeyDown(view, event) {
         const current = key.getState(view.state);
+        if (current?.justTaken && event.key === 'Backspace' && !event.metaKey && !event.ctrlKey && !event.altKey) return undo(view.state, view.dispatch);
         if (!current || !isActive(current) || event.metaKey || event.ctrlKey || event.altKey) return false;
         const top = current.items[current.index];
         if (!top) return false;
         const count = current.items.length;
-        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && top.type === 'extension' && top.takesEnter)) {
-          accept(view, top, current.cursor, extensionType, grammar, chooseKind);
+        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && top.type === 'extension' && current.chosen)) {
+          accept(view, top, current.cursor, extensionType, chooseKind);
           return true;
         }
-        if (event.key === 'ArrowRight' && (top.completion.length > 0 || top.type === 'fix')) {
-          accept(view, top, current.cursor, extensionType, grammar, chooseKind, false);
+        if (event.key === 'ArrowRight' && top.type !== 'extension' && (top.completion.length > 0 || top.type === 'fix')) {
+          accept(view, top, current.cursor, extensionType, chooseKind, false);
           return true;
         }
         if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && current.items.some((item) => item.type === 'extension') && count > 1) {
@@ -261,12 +253,12 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
               item.addEventListener('mousedown', (event) => {
                 event.preventDefault();
                 const state = key.getState(view.state);
-                if (state) accept(view, suggestion, state.cursor, extensionType, grammar, chooseKind);
+                if (state) accept(view, suggestion, state.cursor, extensionType, chooseKind);
               });
               item.addEventListener('pointermove', (event) => {
                 if (!pointerMoved(event)) return;
                 const state = key.getState(latest.state);
-                if (state && state.index !== index) latest.dispatch(latest.state.tr.setMeta(key, { type: 'move', index }));
+                if (state && (state.index !== index || !state.chosen)) latest.dispatch(latest.state.tr.setMeta(key, { type: 'move', index }));
               });
               return item;
             }),
