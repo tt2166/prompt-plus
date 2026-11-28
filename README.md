@@ -113,7 +113,7 @@ interface Preset {
 ```ts
 const mood: ExtensionKind = {
   id: 'mood',
-  role: 'extension',
+  role: 'detail',
   title: 'Mood',
   hint: 'How it feels',
   control: 'menu',
@@ -127,7 +127,7 @@ const mood: ExtensionKind = {
 | Field | What it is |
 |---|---|
 | `id` | The directive name in Markdown (`:mood[calm]`). Lower case letters only. |
-| `role` | `extension` can appear many times. `intent` and `setting` appear once: a second one turns back into plain text. An `intent` extension is added at the start of the prompt. |
+| `role` | `detail` can appear many times. `intent` and `setting` appear once: a second one turns back into plain text. An `intent` extension is added at the start of the prompt. |
 | `title`, `hint` | Shown in the + menu and in the popover. |
 | `control` | Which control the popover shows: see below. |
 | `options` | The choices. `label` is the text in the prompt, `aliases` are other words that turn into this option, `note` is shown under it in lists. |
@@ -201,6 +201,9 @@ Appends the prompt box to `host`.
 | Member | What it does |
 |---|---|
 | `el` | The prompt box card. |
+| `editor` | The element that holds the text editor. |
+| `layer` | The `PopoverLayer` that holds the box's popovers. See quiet mode below. |
+| `catalog` | The `Catalog` made from the preset: its kinds, options and labels. |
 | `ready` | A promise that settles when the editor is ready. |
 | `value()` | The prompt as Markdown. |
 | `setValue(markdown)` | Replaces the prompt. Safe before `ready`. |
@@ -209,6 +212,10 @@ Appends the prompt box to `host`.
 | `submit()` | Calls `onSubmit` with the current Markdown. |
 | `automation()` | Hooks to drive the box from code, for demos and tests: `load`, `type`, `accept`, `open(kind, nth)`, `badge(kind, nth)`. `null` before `ready`. |
 | `destroy()` | Removes the box, its popovers and every listener. |
+
+### Quiet mode
+
+Set `box.layer.quiet = true` while you drive the box from code, for a demo or a recording. In quiet mode the box does not take the focus when a popover opens, closes or picks a value. A scroll moves an open popover with its badge and does not close it. New badges arrive with no animation. Set it back to `false` when you stop.
 
 ### `definePromptBox({ tag?, preset? })`
 

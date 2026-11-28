@@ -16,7 +16,7 @@ export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   },
   {
     id: 'who',
-    role: 'extension',
+    role: 'detail',
     title: 'Character',
     hint: 'Who is in it',
     control: 'polaroids',
@@ -29,7 +29,7 @@ export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   },
   {
     id: 'location',
-    role: 'extension',
+    role: 'detail',
     title: 'Place',
     hint: 'Where it happens',
     control: 'postcards',
@@ -42,7 +42,7 @@ export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   {
     id: 'outfit',
     follows: 'who',
-    role: 'extension',
+    role: 'detail',
     title: 'Outfit',
     hint: 'What they wear',
     control: 'wardrobe',
@@ -56,7 +56,7 @@ export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   },
   {
     id: 'style',
-    role: 'extension',
+    role: 'detail',
     title: 'Style',
     hint: 'What it looks like',
     control: 'tiles',
@@ -71,7 +71,7 @@ export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   },
   {
     id: 'lighting',
-    role: 'extension',
+    role: 'detail',
     title: 'Time of day',
     hint: 'The light at that time',
     control: 'slider',

@@ -25,7 +25,7 @@ export function createCatalog(preset: Preset): Catalog {
   const labelOf = (kind: string, value: string): string => optionOf(kind, value)?.label ?? value;
   return {
     kinds: preset.kinds,
-    single: new Set(preset.kinds.filter((kind) => kind.role !== 'extension').map((kind) => kind.id)),
+    single: new Set(preset.kinds.filter((kind) => kind.role !== 'detail').map((kind) => kind.id)),
     art: preset.art ?? {},
     wardrobe: preset.wardrobe ?? null,
     isKind: (id) => byId.has(id),

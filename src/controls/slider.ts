@@ -27,8 +27,6 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
     scene.paint(position);
     const nearest = Math.round(position);
     const option = kind.options[nearest];
-    root.style.setProperty('--pp-progress', (last === 0 ? 0 : position / last).toFixed(4));
-    [...stops.children].forEach((stop, index) => stop.toggleAttribute('data-on', index === nearest));
     if (option && caption.textContent !== sentenceCase(option.label)) {
       caption.textContent = sentenceCase(option.label);
       range.setAttribute('aria-valuetext', `${sentenceCase(option.label)}: ${option.note}`);

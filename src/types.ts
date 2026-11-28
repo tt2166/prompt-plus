@@ -1,6 +1,6 @@
 export type ControlId = 'frames' | 'menu' | 'polaroids' | 'postcards' | 'slider' | 'stack' | 'tiles' | 'wardrobe';
 
-export type ExtensionRole = 'intent' | 'extension' | 'setting';
+export type ExtensionRole = 'intent' | 'detail' | 'setting';
 
 export interface ExtensionOption {
   readonly value: string;

@@ -9,7 +9,7 @@ A framework-free TypeScript component library: a prompt box that turns words int
 
 ## Rules
 - No comments in code (TypeScript or CSS). Clear names instead. Explanations go in the README.
-- Strict TypeScript, no `any`. Public types live in `src/types.ts` and are exported from `src/index.ts`.
+- Strict TypeScript, no `any`. Every public type is exported from `src/index.ts`. The preset types live in `src/types.ts`; a type that describes one module (`PromptBox`, `Catalog`, `Control`) lives with that module.
 - No UI libraries and no network requests at run time. Run-time dependencies are only the headless engines in `package.json`, pinned to exact versions; check a new one's licence first (no AGPL or GPL) and list it in `THIRD-PARTY.md`.
 - Nothing in `src/core/` or `src/controls/` may name a preset's kinds or options. Preset data, pictures and wardrobes live in `src/presets/<name>/` and reach the core only through the `Preset` object.
 - Class names are BEM under `pp-`. Custom properties start with `--pp-`. State goes on `data-state`, look on `data-*` attributes.

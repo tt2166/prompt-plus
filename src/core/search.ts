@@ -59,7 +59,6 @@ export interface WordEngine {
   fixWord(typed: string, before: string): string | null;
   nextWord(before: string): string | null;
   phrase(before: string, first: string): ReadonlyArray<string>;
-  guesses(before: string, prefix: string, count: number): ReadonlyArray<string>;
 }
 
 const PHRASES_OF_WORDS: ReadonlyArray<string> = PLAIN_WORDS.filter((entry) => entry.includes(' '));
@@ -74,27 +73,6 @@ function cased(word: string, typed: string, sentenceStart: boolean): string {
   if ((typed.match(/[A-Z]/g) ?? []).length > 1 && typed === typed.toUpperCase()) return word.toUpperCase();
   const first = typed[0] ?? '';
   return sentenceStart || first !== first.toLowerCase() ? sentenceCase(word) : word;
-}
-
-export interface QuickChoices {
-  readonly matched: number;
-  readonly words: ReadonlyArray<string>;
-}
-
-const QUICK_COUNT = 3;
-
-export function quickChoices(segment: string, words: WordEngine, paragraphStart: boolean): QuickChoices {
-  if (/[^A-Za-z'\s]$/.test(segment) || insideCode(segment)) return { matched: 0, words: [] };
-  const typed = /[A-Za-z']+$/.exec(segment)?.[0] ?? '';
-  const lead = segment.slice(0, segment.length - typed.length);
-  if (typed === '' && lead.trim() !== '' && !/\s$/.test(lead)) return { matched: 0, words: [] };
-  const sentenceStart = startsSentence(lead, paragraphStart);
-  const fixed = typed.length > 1 ? words.fixWord(typed, lead) : null;
-  const found = [...(fixed ? [fixed] : []), ...words.guesses(lead, typed, QUICK_COUNT + 1)]
-    .filter((word, index, all) => word.toLowerCase() !== typed.toLowerCase() && all.findIndex((other) => other.toLowerCase() === word.toLowerCase()) === index)
-    .slice(0, QUICK_COUNT)
-    .map((word) => cased(word, typed, sentenceStart));
-  return { matched: typed.length, words: found };
 }
 
 export interface Matcher {

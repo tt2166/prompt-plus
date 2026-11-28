@@ -6,7 +6,7 @@ import { badgeSticker } from './art.js';
 import type { Catalog } from './catalog.js';
 import { el, on } from './dom.js';
 import { clamp } from './maths.js';
-import { BADGE_BOUNDARY, quickChoices, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
+import { BADGE_BOUNDARY, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
 import type { PopoverLayer } from './popover-layer.js';
 import { sentenceCase } from './text.js';
 
@@ -125,7 +125,7 @@ function row(suggestion: ExtensionSuggestion, index: number, catalog: Catalog): 
   ]);
 }
 
-export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine, strip: HTMLElement | null): Plugin<PredictState> {
+export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine): Plugin<PredictState> {
   return new Plugin<PredictState>({
     key,
     state: {
@@ -237,42 +237,10 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
         place();
       };
-      let stripKey = '';
-      const renderStrip = (view: EditorView): void => {
-        if (!strip) return;
-        const at = view.hasFocus() || document.activeElement === strip || strip.contains(document.activeElement) ? segmentAt(view.state) : null;
-        const choices = at ? quickChoices(at.segment, words, at.paragraphStart) : { matched: 0, words: [] };
-        const nextKey = `${at?.cursor ?? -1}:${choices.matched}:${choices.words.join('|')}`;
-        if (nextKey === stripKey) return;
-        stripKey = nextKey;
-        strip.dataset.state = choices.words.length > 0 ? 'on' : 'off';
-        strip.replaceChildren(
-          ...choices.words.map((word) => {
-            const chip = el('button', 'pp-quick__word', { type: 'button', tabindex: '-1' }, [word]);
-            chip.addEventListener('mousedown', (event) => {
-              event.preventDefault();
-              const state = view.state;
-              const now = segmentAt(state);
-              if (!now) return;
-              view.dispatch(convertTail(state.tr.insertText(`${word} `, now.cursor - choices.matched, now.cursor), extensionType, grammar));
-              view.focus();
-            });
-            return chip;
-          }),
-        );
-      };
-      const stopFocus = on(editorView.dom, 'focusin', () => renderStrip(latest));
-      const stopBlur = on(editorView.dom, 'focusout', () => window.setTimeout(() => renderStrip(latest), 0));
       render(editorView);
-      renderStrip(editorView);
       return {
-        update: (view: EditorView) => {
-          render(view);
-          renderStrip(view);
-        },
+        update: render,
         destroy() {
-          stopFocus();
-          stopBlur();
           stopScroll();
           list.remove();
         },

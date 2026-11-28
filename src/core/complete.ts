@@ -304,16 +304,6 @@ export class Completer {
     return extra;
   }
 
-  guesses(before: string, prefix: string, count: number): string[] {
-    const history = this.history(before);
-    return [...this.candidates(prefix.toLowerCase(), history)]
-      .filter((word) => /^[a-z']+$/.test(word))
-      .map((word) => [word, this.chance(word, history)] as const)
-      .sort((first, second) => second[1] - first[1])
-      .slice(0, count)
-      .map((entry) => this.natural(entry[0]));
-  }
-
   fixWord(typed: string, before = ''): string | null {
     const wrong = typed.toLowerCase();
     if (!this.predictor || this.isWord(wrong)) return null;

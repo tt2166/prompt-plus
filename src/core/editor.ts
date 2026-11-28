@@ -47,7 +47,6 @@ export interface EngineOptions {
   readonly markdown: string;
   readonly label: string;
   readonly onChange: (markdown: string) => void;
-  readonly strip?: HTMLElement;
 }
 
 interface MarkdownNode {
@@ -424,7 +423,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(sentenceStarts)
     .use(selectedBadges)
     .use(ownerStickers(catalog))
-    .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer, options.strip ?? null)))
+    .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer)))
     .create();
 
   const viewOf = (): EditorView => editor.action((ctx) => ctx.get(editorViewCtx));
