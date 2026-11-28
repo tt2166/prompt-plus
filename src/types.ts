@@ -23,6 +23,7 @@ export interface ExtensionKind {
   readonly options: ReadonlyArray<ExtensionOption>;
   readonly follows?: string;
   readonly onlyWith?: ExtensionCondition;
+  readonly keywords?: ReadonlyArray<string>;
 }
 
 export interface ArtProvider {

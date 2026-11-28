@@ -31,7 +31,7 @@ The box keeps this source as its value; there is no button to show it.
 
 **Plain words become prompt extensions.**
 
-- Type a known phrase and then a space or punctuation, such as `create image`, `evening`, `cozy` or `pixel art`, and it turns into an extension. Backspace straight after turns it back into text.
+- Type a known phrase, such as `create image`, `evening`, `cozy` or `pixel art`, and the box offers it as an extension with a dashed outline and a tab key cap. Only Tab or a click makes the extension; a space, punctuation or Enter keeps the words as plain text, so a word is never changed behind the user's back. Backspace straight after Tab turns it back into text, and every popover ends with Use as plain text. (Earlier versions converted a known phrase as soon as it was followed by a space.)
 - While you type, the box predicts. The rest of the phrase shows in a dashed outline with a **tab** key cap, and a list shows the matching extensions. Tab or Enter accepts, the arrow keys move through the list, Escape dismisses.
 - Click a badge, or select it with the arrow keys and press Enter, to open its control.
 

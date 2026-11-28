@@ -176,6 +176,9 @@
 .pp-popover[data-side="top"]{--pp-popover-slide:8px;transform-origin:var(--pp-origin-x,50%) 100%}
 .pp-popover[data-state="closed"]{pointer-events:none;animation:pp-popover-out .15s cubic-bezier(.4,0,1,1) forwards}
 @keyframes pp-popover-out{to{opacity:0;transform:scale(.95)}}
+.pp-popover__body{display:flex;flex-direction:column;gap:4px}
+.pp-popover__text{align-self:stretch;padding:7px 10px;border:0;border-top:1px solid var(--pp-line);border-radius:0 0 14px 14px;background:none;color:var(--pp-ink-2);font:inherit;font-size:13px;font-weight:500;line-height:1.3;text-align:left;cursor:pointer;transition:background-color .12s ease}
+.pp-popover__text:hover,.pp-popover__text:focus-visible{background:var(--pp-wash);color:var(--pp-ink)}
 .pp-popover__heading{margin:0;padding:7px 10px 8px;font-size:12px;font-weight:600;line-height:1.3;letter-spacing:.01em;color:var(--pp-ink-3)}
 @keyframes pp-popover-in{from{opacity:0;transform:translateY(var(--pp-popover-slide)) scale(.95)}to{opacity:1;transform:none}}
 
