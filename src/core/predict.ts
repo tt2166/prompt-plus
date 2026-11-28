@@ -2,11 +2,12 @@ import type { Node as ProseNode, NodeType } from '@milkdown/kit/prose/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view';
 
-import { tagSticker } from './art.js';
+import { badgeSticker } from './art.js';
 import type { Catalog } from './catalog.js';
-import { BLOCK_BOUNDARY, quickChoices, type BlockSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
 import { el, on } from './dom.js';
-import type { Layer } from './layer.js';
+import { clamp } from './maths.js';
+import { BADGE_BOUNDARY, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
+import type { PopoverLayer } from './popover-layer.js';
 import { sentenceCase } from './text.js';
 
 interface PredictState {
@@ -20,7 +21,10 @@ type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; reado
 
 const LOOK_BEHIND = 60;
 const IDLE: PredictState = { items: [], index: 0, cursor: 0, dismissed: false };
-const key = new PluginKey<PredictState>('ppbPredict');
+const key = new PluginKey<PredictState>('ppPredict');
+
+export const charBefore = (node: ProseNode, at: number): string => node.textBetween(Math.max(0, at - 1), at, undefined, BADGE_BOUNDARY);
+export const charAfter = (node: ProseNode, at: number): string => node.textBetween(at, Math.min(node.content.size, at + 1), undefined, BADGE_BOUNDARY);
 
 function segmentAt(state: EditorState): { readonly segment: string; readonly paragraphStart: boolean; readonly cursor: number } | null {
   const { selection } = state;
@@ -29,10 +33,10 @@ function segmentAt(state: EditorState): { readonly segment: string; readonly par
   const parent = $from.parent;
   if (!parent.isTextblock || parent.type.spec.code) return null;
   const offset = $from.parentOffset;
-  const next = parent.textBetween(offset, Math.min(parent.content.size, offset + 1), undefined, BLOCK_BOUNDARY);
-  if (next && !/[\s.,;:!?)]/.test(next)) return null;
-  const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BLOCK_BOUNDARY);
-  const segment = before.slice(before.lastIndexOf(BLOCK_BOUNDARY) + 1);
+  const next = charAfter(parent, offset);
+  if (next && !WORD_END.test(next)) return null;
+  const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
+  const segment = before.slice(before.lastIndexOf(BADGE_BOUNDARY) + 1);
   return { segment, paragraphStart: segment.length === offset, cursor: selection.from };
 }
 
@@ -51,87 +55,77 @@ export function takenKinds(doc: ProseNode, single: ReadonlySet<string>): Readonl
   return taken;
 }
 
-function read(state: EditorState, words: WordEngine | null, grammar: Grammar): PredictState {
-  const { selection } = state;
-  if (!(selection instanceof TextSelection) || !selection.empty) return IDLE;
-  const { $from } = selection;
-  const parent = $from.parent;
-  if (!parent.isTextblock || parent.type.spec.code) return IDLE;
-  const offset = $from.parentOffset;
-  const next = parent.textBetween(offset, Math.min(parent.content.size, offset + 1), undefined, BLOCK_BOUNDARY);
-  if (next && !/[\s.,;:!?)]/.test(next)) return IDLE;
-  const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BLOCK_BOUNDARY);
-  const segment = before.slice(before.lastIndexOf(BLOCK_BOUNDARY) + 1);
+function read(state: EditorState, words: WordEngine, grammar: Grammar): PredictState {
+  const at = segmentAt(state);
+  if (!at) return IDLE;
   const taken = takenKinds(state.doc, grammar.catalog.single);
-  const items = grammar.matcher.suggest(segment, words, segment.length === offset).filter((item) => item.type !== 'block' || !taken.has(item.kind.id));
-  return items.length === 0 ? IDLE : { items, index: 0, cursor: selection.from, dismissed: false };
+  const items = grammar.matcher.suggest(at.segment, words, at.paragraphStart).filter((item) => item.type !== 'extension' || !taken.has(item.kind.id));
+  return items.length === 0 ? IDLE : { items, index: 0, cursor: at.cursor, dismissed: false };
 }
 
 const isActive = (state: PredictState): boolean => state.items.length > 0 && !state.dismissed;
 
-function convertTail(transaction: Transaction, blockType: NodeType | null, grammar: Grammar): Transaction {
+function convertTail(transaction: Transaction, extensionType: NodeType, grammar: Grammar): Transaction {
   const { $from } = transaction.selection;
-  if (!blockType || !$from.parent.isTextblock) return transaction;
+  if (!$from.parent.isTextblock) return transaction;
   const offset = $from.parentOffset;
-  const before = $from.parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BLOCK_BOUNDARY);
+  const before = $from.parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
   const match = grammar.matcher.pattern.exec(before);
   const found = match ? grammar.matcher.phraseFor(match[2] ?? '') : undefined;
   if (!match || !found || takenKinds(transaction.doc, grammar.catalog.single).has(found.kind.id)) return transaction;
   const end = transaction.selection.from - (match[3] ?? '').length;
   const start = end - (match[2] ?? '').length;
-  return transaction.replaceWith(start, end, blockType.create({ kind: found.kind.id, value: found.option.value }));
+  return transaction.replaceWith(start, end, extensionType.create({ kind: found.kind.id, value: found.option.value }));
 }
 
-function accept(view: EditorView, suggestion: Suggestion, cursor: number, blockType: NodeType | null, grammar: Grammar, wholePhrase = true, focus = true): void {
+function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, grammar: Grammar, wholePhrase = true, focus = true): void {
   const { state } = view;
   if (suggestion.type === 'word' || suggestion.type === 'fix') {
     const after = suggestion.type === 'word' && wholePhrase && suggestion.after ? ` ${suggestion.after}` : '';
-    view.dispatch(convertTail(state.tr.insertText(`${suggestion.text}${after} `, cursor - suggestion.matched, cursor), blockType, grammar));
+    view.dispatch(convertTail(state.tr.insertText(`${suggestion.text}${after} `, cursor - suggestion.matched, cursor), extensionType, grammar));
     if (focus) view.focus();
     return;
   }
-  if (!blockType) return;
-  const node = blockType.create({ kind: suggestion.kind.id, value: suggestion.option.value });
+  const node = extensionType.create({ kind: suggestion.kind.id, value: suggestion.option.value });
   const transaction = state.tr.replaceWith(cursor - suggestion.matched, cursor, node);
   const after = transaction.selection.from;
-  const following = transaction.doc.textBetween(after, Math.min(transaction.doc.content.size, after + 1), undefined, BLOCK_BOUNDARY);
-  if (!following || !/[\s.,;:!?)]/.test(following)) transaction.insertText(' ');
+  const following = charAfter(transaction.doc, after);
+  if (!following || !WORD_END.test(following)) transaction.insertText(' ');
   view.dispatch(transaction);
   if (focus) view.focus();
 }
 
-export function acceptSuggestion(view: EditorView, blockType: NodeType | null, grammar: Grammar): boolean {
+export function acceptSuggestion(view: EditorView, extensionType: NodeType, grammar: Grammar): boolean {
   const current = key.getState(view.state);
   const top = current && isActive(current) ? current.items[current.index] : undefined;
   if (!current || !top) return false;
-  accept(view, top, current.cursor, blockType, grammar, true, false);
+  accept(view, top, current.cursor, extensionType, grammar, true, false);
   return true;
 }
 
 function ghost(suggestion: Suggestion): HTMLElement {
-  const node = el('span', 'ppb-ghost', { contenteditable: 'false', 'aria-hidden': 'true', 'data-type': suggestion.type }, [
-    el('span', 'ppb-ghost__text', undefined, [suggestion.type === 'fix' ? suggestion.text : `${suggestion.completion}${suggestion.type === 'word' && suggestion.after ? ` ${suggestion.after}` : ''}`]),
-    el('kbd', 'ppb-ghost__key', undefined, ['tab']),
+  return el('span', 'pp-ghost', { contenteditable: 'false', 'aria-hidden': 'true', 'data-type': suggestion.type }, [
+    el('span', 'pp-ghost__text', undefined, [suggestion.type === 'fix' ? suggestion.text : `${suggestion.completion}${suggestion.type === 'word' && suggestion.after ? ` ${suggestion.after}` : ''}`]),
+    el('kbd', 'pp-ghost__key', undefined, ['tab']),
   ]);
-  return node;
 }
 
 function marked(label: string, length: number): ReadonlyArray<Node | string> {
-  return [el('mark', 'ppb-suggest__match', undefined, [label.slice(0, length)]), label.slice(length)];
+  return [el('mark', 'pp-suggest__match', undefined, [label.slice(0, length)]), label.slice(length)];
 }
 
-function row(suggestion: BlockSuggestion, index: number, catalog: Catalog): HTMLElement {
+function row(suggestion: ExtensionSuggestion, index: number, catalog: Catalog): HTMLElement {
   const title = sentenceCase(suggestion.option.label);
   const startsWithTyped = suggestion.completion.length > 0 && suggestion.option.label.toLowerCase().endsWith(suggestion.completion.toLowerCase());
   const label = startsWithTyped ? marked(title, suggestion.matched) : [title];
-  return el('div', 'ppb-suggest__row', { role: 'option', 'aria-selected': 'false', 'data-index': index, 'data-kind': suggestion.kind.id }, [
-    el('span', 'ppb-suggest__sticker', undefined, [tagSticker(catalog, suggestion.kind.id, suggestion.option.value, null)]),
-    el('span', 'ppb-suggest__text', undefined, [el('span', 'ppb-suggest__label', undefined, [...label]), el('span', 'ppb-suggest__note', undefined, [suggestion.option.note])]),
-    el('span', 'ppb-suggest__kind', undefined, [suggestion.kind.title]),
+  return el('div', 'pp-suggest__row', { role: 'option', 'aria-selected': 'false', 'data-index': index, 'data-kind': suggestion.kind.id }, [
+    el('span', 'pp-suggest__sticker', undefined, [badgeSticker(catalog, suggestion.kind.id, suggestion.option.value, null)]),
+    el('span', 'pp-suggest__text', undefined, [el('span', 'pp-suggest__label', undefined, [...label]), el('span', 'pp-suggest__note', undefined, [suggestion.option.note])]),
+    el('span', 'pp-suggest__kind', undefined, [suggestion.kind.title]),
   ]);
 }
 
-export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => NodeType | null, words: WordEngine | null, strip: HTMLElement | null): Plugin<PredictState> {
+export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine): Plugin<PredictState> {
   return new Plugin<PredictState>({
     key,
     state: {
@@ -151,13 +145,13 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
         if (!current || !isActive(current)) return null;
         const top = current.items[current.index];
         if (!top) return null;
-        const decorations = [Decoration.widget(current.cursor, () => ghost(top), { side: 1, key: `${top.type}:${top.type === 'block' ? top.option.value : top.text}:${top.completion}`, ignoreSelection: true })];
-        if (top.type === 'block') decorations.push(Decoration.inline(current.cursor - top.matched, current.cursor, { class: 'ppb-pending' }));
+        const decorations = [Decoration.widget(current.cursor, () => ghost(top), { side: 1, key: `${top.type}:${top.type === 'extension' ? top.option.value : top.text}:${top.completion}`, ignoreSelection: true })];
+        if (top.type === 'extension') decorations.push(Decoration.inline(current.cursor - top.matched, current.cursor, { class: 'pp-pending' }));
         if (top.type === 'word' && top.matched > 0) {
           const start = current.cursor - top.matched;
-          if (state.doc.textBetween(start, start + 1) !== top.text.charAt(0)) decorations.push(Decoration.inline(start, start + 1, { class: 'ppb-capital' }));
+          if (state.doc.textBetween(start, start + 1) !== top.text.charAt(0)) decorations.push(Decoration.inline(start, start + 1, { class: 'pp-capital' }));
         }
-        if (top.type === 'fix') decorations.push(Decoration.inline(current.cursor - top.matched, current.cursor, { class: 'ppb-typo' }));
+        if (top.type === 'fix') decorations.push(Decoration.inline(current.cursor - top.matched, current.cursor, { class: 'pp-typo' }));
         return DecorationSet.create(state.doc, decorations);
       },
       handleKeyDown(view, event) {
@@ -166,15 +160,15 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
         const top = current.items[current.index];
         if (!top) return false;
         const count = current.items.length;
-        if (event.key === 'Tab' || (event.key === 'Enter' && top.type === 'block')) {
-          accept(view, top, current.cursor, blockType(), grammar);
+        if (event.key === 'Tab' || (event.key === 'Enter' && top.type === 'extension')) {
+          accept(view, top, current.cursor, extensionType, grammar);
           return true;
         }
         if (event.key === 'ArrowRight' && (top.completion.length > 0 || top.type === 'fix')) {
-          accept(view, top, current.cursor, blockType(), grammar, false);
+          accept(view, top, current.cursor, extensionType, grammar, false);
           return true;
         }
-        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && top.type === 'block' && count > 1) {
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && top.type === 'extension' && count > 1) {
           const step = event.key === 'ArrowDown' ? 1 : -1;
           view.dispatch(view.state.tr.setMeta(key, { type: 'move', index: (current.index + step + count) % count }));
           return true;
@@ -195,7 +189,7 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
       },
     },
     view(editorView) {
-      const list = el('div', 'ppb-suggest', { role: 'listbox', 'aria-label': 'Suggested blocks', hidden: '' });
+      const list = el('div', 'pp-suggest', { role: 'listbox', 'aria-label': 'Suggested extensions', hidden: '' });
       layer.el.append(list);
       let shown: ReadonlyArray<Suggestion> = [];
       let latest = editorView;
@@ -205,7 +199,7 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
         if (!current || !top || list.hidden) return;
         const anchor = latest.coordsAtPos(current.cursor - top.matched);
         const width = list.offsetWidth;
-        list.style.left = `${Math.max(8, Math.min(anchor.left - 8, window.innerWidth - width - 8))}px`;
+        list.style.left = `${clamp(anchor.left - 8, 8, window.innerWidth - width - 8)}px`;
         list.style.top = `${anchor.bottom + 10}px`;
       };
       const stopScroll = on(window, 'scroll', (event) => {
@@ -214,8 +208,8 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
       const render = (view: EditorView): void => {
         latest = view;
         const current = key.getState(view.state);
-        const blocks = current && isActive(current) ? current.items.filter((item): item is BlockSuggestion => item.type === 'block') : [];
-        if (!current || blocks.length === 0) {
+        const extensions = current && isActive(current) ? current.items.filter((item): item is ExtensionSuggestion => item.type === 'extension') : [];
+        if (!current || extensions.length === 0) {
           list.hidden = true;
           shown = [];
           return;
@@ -223,12 +217,12 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
         if (shown !== current.items) {
           shown = current.items;
           list.replaceChildren(
-            ...blocks.map((suggestion, index) => {
+            ...extensions.map((suggestion, index) => {
               const item = row(suggestion, index, grammar.catalog);
               item.addEventListener('mousedown', (event) => {
                 event.preventDefault();
                 const state = key.getState(view.state);
-                if (state) accept(view, suggestion, state.cursor, blockType(), grammar);
+                if (state) accept(view, suggestion, state.cursor, extensionType, grammar);
               });
               item.addEventListener('mouseenter', () => {
                 const state = key.getState(latest.state);
@@ -243,42 +237,10 @@ export function predictPlugin(grammar: Grammar, layer: Layer, blockType: () => N
         list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
         place();
       };
-      let stripKey = '';
-      const renderStrip = (view: EditorView): void => {
-        if (!strip) return;
-        const at = view.hasFocus() || document.activeElement === strip || strip.contains(document.activeElement) ? segmentAt(view.state) : null;
-        const choices = at ? quickChoices(at.segment, words, at.paragraphStart) : { matched: 0, words: [] };
-        const nextKey = `${at?.cursor ?? -1}:${choices.matched}:${choices.words.join('|')}`;
-        if (nextKey === stripKey) return;
-        stripKey = nextKey;
-        strip.dataset.state = choices.words.length > 0 ? 'on' : 'off';
-        strip.replaceChildren(
-          ...choices.words.map((word) => {
-            const chip = el('button', 'ppb-quick__word', { type: 'button', tabindex: '-1' }, [word]);
-            chip.addEventListener('mousedown', (event) => {
-              event.preventDefault();
-              const state = view.state;
-              const now = segmentAt(state);
-              if (!now) return;
-              view.dispatch(convertTail(state.tr.insertText(`${word} `, now.cursor - choices.matched, now.cursor), blockType(), grammar));
-              view.focus();
-            });
-            return chip;
-          }),
-        );
-      };
-      const stopFocus = on(editorView.dom, 'focusin', () => renderStrip(latest));
-      const stopBlur = on(editorView.dom, 'focusout', () => window.setTimeout(() => renderStrip(latest), 0));
       render(editorView);
-      renderStrip(editorView);
       return {
-        update: (view: EditorView) => {
-          render(view);
-          renderStrip(view);
-        },
+        update: render,
         destroy() {
-          stopFocus();
-          stopBlur();
           stopScroll();
           list.remove();
         },

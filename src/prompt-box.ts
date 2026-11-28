@@ -2,11 +2,11 @@ import { warmLightScene } from './art/light.js';
 import { glyph } from './art/stickers.js';
 import { createAddMenu } from './controls/add-menu.js';
 import { createCatalog, type Catalog } from './core/catalog.js';
-import { el } from './core/dom.js';
+import { el, on } from './core/dom.js';
 import { createEngine, type Automation, type PromptEngine } from './core/editor.js';
-import { Layer } from './core/layer.js';
+import { PopoverLayer } from './core/popover-layer.js';
 import { createMatcher } from './core/search.js';
-import type { Preset, TagKind } from './types.js';
+import type { Preset, ExtensionKind } from './types.js';
 
 export interface PromptBoxOptions {
   readonly preset: Preset;
@@ -20,13 +20,13 @@ export interface PromptBoxOptions {
 export interface PromptBox {
   readonly el: HTMLElement;
   readonly editor: HTMLElement;
-  readonly layer: Layer;
+  readonly layer: PopoverLayer;
   readonly catalog: Catalog;
   readonly ready: Promise<void>;
   value(): string;
   setValue(markdown: string): void;
   focus(): void;
-  addTag(kind: string): void;
+  addExtension(kind: string): void;
   submit(): void;
   automation(): Automation | null;
   destroy(): void;
@@ -35,7 +35,7 @@ export interface PromptBox {
 const WARM_AFTER_MS = 500;
 const SCENE_CONTROLS: ReadonlySet<string> = new Set(['slider', 'frames']);
 
-function available(catalog: Catalog, markdown: string): ReadonlyArray<TagKind> {
+function available(catalog: Catalog, markdown: string): ReadonlyArray<ExtensionKind> {
   return catalog.kinds.filter((kind) => {
     if (!kind.onlyWith) return true;
     const current = catalog.valueIn(markdown, kind.onlyWith.kind);
@@ -46,18 +46,18 @@ function available(catalog: Catalog, markdown: string): ReadonlyArray<TagKind> {
 export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): PromptBox {
   const catalog = createCatalog(options.preset);
   const grammar = { catalog, matcher: createMatcher(catalog) };
-  const layer = new Layer();
+  const layer = new PopoverLayer();
   let engine: PromptEngine | null = null;
   let alive = true;
   let warm = 0;
   let pending: string | null = null;
 
-  const editorHost = el('div', 'ppb__editor');
+  const editorHost = el('div', 'pp__editor');
   const submitLabel = options.submitLabel ?? 'Generate';
-  const generate = el('button', 'ppb-go', { type: 'button', 'aria-label': submitLabel, title: submitLabel }, [glyph('arrowUp')]);
-  const addButton = el('button', 'ppb-plus', { type: 'button', 'aria-label': 'Add a tag', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [glyph('plus')]);
-  const compose = el('div', 'ppb__compose', undefined, [editorHost, el('div', 'ppb__tools', undefined, [addButton, generate])]);
-  const card = el('div', 'ppb ppb-scope', undefined, [el('div', 'ppb__paper', undefined, [compose])]);
+  const generate = el('button', 'pp-go', { type: 'button', 'aria-label': submitLabel, title: submitLabel }, [glyph('arrowUp')]);
+  const addButton = el('button', 'pp-plus', { type: 'button', 'aria-label': 'Add an extension', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, [glyph('plus')]);
+  const compose = el('div', 'pp__compose', undefined, [editorHost, el('div', 'pp__tools', undefined, [addButton, generate])]);
+  const card = el('div', 'pp pp-scope', undefined, [el('div', 'pp__paper', undefined, [compose])]);
   host.append(card);
 
   const showPrompt = (markdown: string): void => {
@@ -88,7 +88,7 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
       current.add(kind);
     });
     addButton.setAttribute('aria-expanded', 'true');
-    layer.open(addButton, menu.el, { label: 'Add a tag', control: 'add', onClose: () => addButton.setAttribute('aria-expanded', 'false') });
+    layer.open(addButton, menu.el, { label: 'Add an extension', control: 'add', onClose: () => addButton.setAttribute('aria-expanded', 'false') });
     menu.focus();
   };
   const onKey = (event: KeyboardEvent): void => {
@@ -97,13 +97,15 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
       submit();
     }
   };
-  addButton.addEventListener('pointerdown', onPress);
-  addButton.addEventListener('pointerup', release);
-  addButton.addEventListener('pointercancel', release);
-  addButton.addEventListener('pointerleave', release);
-  addButton.addEventListener('click', onAdd);
-  generate.addEventListener('click', submit);
-  editorHost.addEventListener('keydown', onKey);
+  const cleanups = [
+    on(addButton, 'pointerdown', onPress),
+    on(addButton, 'pointerup', release),
+    on(addButton, 'pointercancel', release),
+    on(addButton, 'pointerleave', release),
+    on(addButton, 'click', onAdd),
+    on(generate, 'click', submit),
+    on(editorHost, 'keydown', onKey),
+  ];
 
   const ready = createEngine({
     host: editorHost,
@@ -140,19 +142,13 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
       else pending = markdown;
     },
     focus: () => engine?.focus(),
-    addTag: (kind) => engine?.add(kind),
+    addExtension: (kind) => engine?.add(kind),
     submit,
     automation: () => engine?.automation ?? null,
     destroy(): void {
       alive = false;
       window.clearTimeout(warm);
-      addButton.removeEventListener('pointerdown', onPress);
-      addButton.removeEventListener('pointerup', release);
-      addButton.removeEventListener('pointercancel', release);
-      addButton.removeEventListener('pointerleave', release);
-      addButton.removeEventListener('click', onAdd);
-      generate.removeEventListener('click', submit);
-      editorHost.removeEventListener('keydown', onKey);
+      for (const cleanup of cleanups) cleanup();
       engine?.destroy();
       engine = null;
       layer.destroy();

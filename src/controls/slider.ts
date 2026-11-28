@@ -1,5 +1,6 @@
 import { lightScene } from '../art/light.js';
 import { el } from '../core/dom.js';
+import { clamp } from '../core/maths.js';
 import type { Control } from './types.js';
 import { sentenceCase } from '../core/text.js';
 
@@ -10,26 +11,24 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
   const chosen = kind.options.findIndex((option) => option.value === value);
   const start = chosen === -1 ? Math.min(4, last) : chosen;
   const scene = lightScene();
-  const badge = el('span', 'ppb-slider__badge');
-  const range = el('input', 'ppb-slider__range', { type: 'range', min: 0, max: last, step: 'any', value: start, 'aria-label': kind.title });
-  const stops = el('div', 'ppb-slider__stops', { 'aria-hidden': 'true' }, kind.options.map(() => el('span', 'ppb-slider__stop')));
-  const root = el('div', 'ppb-slider', undefined, [
-    el('div', 'ppb-slider__scene', { 'aria-hidden': 'true' }, [scene.el, badge]),
-    el('div', 'ppb-slider__track', undefined, [stops, range]),
+  const caption = el('span', 'pp-slider__caption');
+  const range = el('input', 'pp-slider__range', { type: 'range', min: 0, max: last, step: 'any', value: start, 'aria-label': kind.title });
+  const stops = el('div', 'pp-slider__stops', { 'aria-hidden': 'true' }, kind.options.map(() => el('span', 'pp-slider__stop')));
+  const root = el('div', 'pp-slider', undefined, [
+    el('div', 'pp-slider__scene', { 'aria-hidden': 'true' }, [scene.el, caption]),
+    el('div', 'pp-slider__track', undefined, [stops, range]),
   ]);
   let position = start;
   let committed = chosen;
   let frame = 0;
 
   const show = (next: number): void => {
-    position = Math.max(0, Math.min(last, next));
+    position = clamp(next, 0, last);
     scene.paint(position);
     const nearest = Math.round(position);
     const option = kind.options[nearest];
-    root.style.setProperty('--ppb-progress', (last === 0 ? 0 : position / last).toFixed(4));
-    [...stops.children].forEach((stop, index) => stop.toggleAttribute('data-on', index === nearest));
-    if (option && badge.textContent !== sentenceCase(option.label)) {
-      badge.textContent = sentenceCase(option.label);
+    if (option && caption.textContent !== sentenceCase(option.label)) {
+      caption.textContent = sentenceCase(option.label);
       range.setAttribute('aria-valuetext', `${sentenceCase(option.label)}: ${option.note}`);
     }
   };
@@ -72,7 +71,7 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
     }
     if (target === null) return;
     event.preventDefault();
-    settle(Math.max(0, Math.min(last, target)));
+    settle(clamp(target, 0, last));
   });
   show(start);
   return { el: root, focus: () => range.focus() };

@@ -1,3 +1,4 @@
+import { sheetOf } from './canvas.js';
 import { PAINT_SCALE, type Mask, type Masks } from './paint.js';
 import type { PartName } from './shapes.js';
 
@@ -10,17 +11,21 @@ export interface Layer {
 export type Layers = ReadonlyMap<PartName, Layer>;
 export type Matrix = readonly [number, number, number, number, number, number];
 
-export function layersOf(masks: Masks): Layers | null {
+const shared = new WeakMap<Masks, Layers | null>();
+
+function scratchLayers(masks: Masks): Layers | null {
   const layers = new Map<PartName, Layer>();
   for (const [name, mask] of masks) {
-    const canvas = document.createElement('canvas');
-    canvas.width = mask.sprite.width;
-    canvas.height = mask.sprite.height;
-    const pen = canvas.getContext('2d');
-    if (!pen) return null;
-    layers.set(name, { mask, canvas, pen });
+    const sheet = sheetOf(mask.sprite.width, mask.sprite.height);
+    if (!sheet) return null;
+    layers.set(name, { mask, ...sheet });
   }
   return layers;
+}
+
+export function layersOf(masks: Masks): Layers | null {
+  if (!shared.has(masks)) shared.set(masks, scratchLayers(masks));
+  return shared.get(masks) ?? null;
 }
 
 export function inked(layers: Layers, name: PartName, colour: string): Layer | null {

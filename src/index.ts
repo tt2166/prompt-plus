@@ -2,11 +2,11 @@ export { createPromptBox, type PromptBox, type PromptBoxOptions } from './prompt
 export { definePromptBox, type DefineOptions, type PromptBoxElement, type PromptBoxEventMap } from './element.js';
 export { createCatalog, type Catalog } from './core/catalog.js';
 export { createWardrobe, type WardrobeConfig, type WearerConfig } from './core/wardrobe.js';
-export { makeTag, paintTag } from './core/tags.js';
-export { tagSticker, kindIcon, optionPortrait, optionPicture } from './core/art.js';
+export { makeBadge, paintBadge } from './core/badge.js';
+export { badgeSticker, kindIcon, optionPortrait, optionPicture } from './core/art.js';
 export { CONTROLS } from './controls/index.js';
 export { glyph } from './art/stickers.js';
-export { Layer } from './core/layer.js';
+export { PopoverLayer } from './core/popover-layer.js';
 export type { Automation } from './core/editor.js';
 export type { Control, ControlContext, ControlView } from './controls/types.js';
-export type { ArtProvider, ControlId, Garment, Pieces, Preset, Slot, TagCondition, TagKind, TagOption, TagRole, Wardrobe } from './types.js';
+export type { ArtProvider, ControlId, Garment, Pieces, Preset, Slot, ExtensionCondition, ExtensionKind, ExtensionOption, ExtensionRole, Wardrobe } from './types.js';

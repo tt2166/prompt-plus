@@ -1,3 +1,4 @@
+import { copyOf } from '../../../art/canvas.js';
 import { dieCut } from '../../../art/stickers.js';
 import { grainedArt } from '../../../art/textured.js';
 import { art } from '../../../core/dom.js';
@@ -16,7 +17,7 @@ export function garmentArt(item: Garment, className: string): SVGSVGElement {
 }
 
 export function garmentSticker(item: Garment): SVGSVGElement {
-  return art(dieCut(drawn(item)), 'ppb-art ppb-art--garment', '-7.5 -7.5 75 75');
+  return art(dieCut(drawn(item)), 'pp-art pp-art--garment', '-7.5 -7.5 75 75');
 }
 
 const GRAINS = 0.55;
@@ -30,11 +31,7 @@ export async function garmentTextured(item: Garment, size: number, className: st
   painted.set(key, made);
   const master = await made;
   if (!master) return null;
-  const copy = document.createElement('canvas');
-  copy.width = master.width;
-  copy.height = master.height;
-  copy.getContext('2d')?.drawImage(master, 0, 0);
-  copy.className = className;
+  const copy = copyOf(master, className);
   copy.setAttribute('aria-hidden', 'true');
   return copy;
 }

@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-type Attrs = Readonly<Record<string, string | number | boolean>>;
+export type Attrs = Readonly<Record<string, string | number | boolean>>;
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, attrs?: Attrs, children?: ReadonlyArray<Node | string>): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -21,7 +21,7 @@ export function art(markup: string, className: string, viewBox = '0 0 24 24'): S
 }
 
 export function centreArt(picture: SVGSVGElement): void {
-  const outline = picture.querySelector<SVGGraphicsElement>('.ppb-art__cut') ?? picture;
+  const outline = picture.querySelector<SVGGraphicsElement>('.pp-art__cut') ?? picture;
   const view = picture.viewBox.baseVal;
   const box = outline.getBBox();
   if (box.width === 0 || box.height === 0) return;

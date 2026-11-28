@@ -5,9 +5,9 @@ import { join, resolve } from 'node:path';
 
 const here = resolve(new URL('.', import.meta.url).pathname);
 const modules = resolve(here, '../node_modules');
-const cache = join(modules, '.cache/ppb-books');
-const sourceCache = join(modules, '.cache/ppb-sources');
-const benchCache = join(modules, '.cache/ppb-bench');
+const cache = join(modules, '.cache/pp-books');
+const sourceCache = join(modules, '.cache/pp-sources');
+const benchCache = join(modules, '.cache/pp-bench');
 const require = createRequire(import.meta.url);
 const TATOEBA_JA = 'https://raw.githubusercontent.com/TheSunphis/Tatoeba-Rework/main/Japanese/tatoeba_all_pairs_sorted.json.bz2';
 const SOURCE = 'https://raw.githubusercontent.com/GITenberg';

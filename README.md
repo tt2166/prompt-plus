@@ -1,27 +1,27 @@
-# Predictive Prompt Box
+# Prompt+
 
-A prompt box for AI tools. You type plain words. Words it knows turn into tags as you type, and each tag opens its own small control: Polaroids for a character, a sky slider for the time of day, a wardrobe for an outfit. A small prediction engine runs in the browser and suggests words, finishes phrases and fixes typos. The prompt is always stored as plain Markdown.
+A prompt box for AI tools. You type plain words. Words it knows turn into **prompt extensions** as you type. A prompt extension is a badge in the text and a popover that opens from it. Each popover holds its own small control: Polaroids for a character, a sky slider for the time of day, a wardrobe for an outfit. A small prediction engine runs in the browser and suggests words, finishes phrases and fixes typos. The prompt is always stored as plain Markdown.
 
 - Framework-free TypeScript. Works in any page, with a function or a web component.
 - No server and no API calls. The language model (about 440 KB compressed) loads on demand.
-- Your own tags, words and pictures come from a **preset**. A complete example preset, a family of four (Kai, Tyson, Mum and Dad), is included.
+- Your own prompt extensions, words and pictures come from a **preset**. A complete example preset, a family of four (Kai, Tyson, Mum and Dad), is included.
 - Strict types, typed events, keyboard support and screen reader labels.
 - MIT licence.
 
-Live case study: [T's portfolio, “The predictive prompt box”](https://github.com/tt2166/tt).
+Live case study: [T's portfolio](https://github.com/tt2166/tt).
 
 ## Install
 
 The package is not on the npm registry yet. Install it from GitHub, pinned to a release tag:
 
 ```sh
-npm install git+https://github.com/tt2166/predictive-prompt-box.git#v0.1.0
+npm install git+https://github.com/tt2166/prompt-plus.git#v0.2.0
 ```
 
 Then load the styles once:
 
 ```ts
-import 'predictive-prompt-box/style.css';
+import 'prompt-plus/style.css';
 ```
 
 ## Quick start
@@ -29,9 +29,9 @@ import 'predictive-prompt-box/style.css';
 ### As a function
 
 ```ts
-import 'predictive-prompt-box/style.css';
-import { createPromptBox } from 'predictive-prompt-box';
-import { familyPreset } from 'predictive-prompt-box/presets/family';
+import 'prompt-plus/style.css';
+import { createPromptBox } from 'prompt-plus';
+import { familyPreset } from 'prompt-plus/presets/family';
 
 const box = createPromptBox(document.querySelector('#prompt')!, {
   preset: familyPreset,
@@ -47,9 +47,9 @@ box.value();
 ### As a web component
 
 ```ts
-import 'predictive-prompt-box/style.css';
-import { definePromptBox } from 'predictive-prompt-box';
-import { familyPreset } from 'predictive-prompt-box/presets/family';
+import 'prompt-plus/style.css';
+import { definePromptBox } from 'prompt-plus';
+import { familyPreset } from 'prompt-plus/presets/family';
 
 definePromptBox({ preset: familyPreset });
 ```
@@ -66,12 +66,23 @@ definePromptBox({ preset: familyPreset });
 
 The element renders in the light DOM, so the same stylesheet styles it. It needs a preset: pass one to `definePromptBox`, or set the `preset` property on each element.
 
+## Prompt extensions
+
+A prompt extension has two parts:
+
+| Part | What it is | Class |
+|---|---|---|
+| Badge | The pill in the text, with a sticker, the label and a chevron. | `pp-badge` |
+| Popover | The panel that opens from the badge. It holds the extension's control. | `pp-popover` |
+
+Each extension has a **kind** (character, place, time of day, and so on). The kind sets the options and which control the popover shows.
+
 ## How it works
 
-1. **Plain Markdown underneath.** Each tag is a [Markdown directive](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444): `:kind[label]`, for example `:lighting[golden hour]`. A tag that belongs to another tag carries it as an attribute: `:outfit[rainy day]{who=kai}`. The visual controls only read and write this text.
-2. **Words turn into tags.** When you finish a word or phrase that matches an option label or alias (`golden hour` is an alias of the Evening option), it becomes a tag.
-3. **Suggestions.** As you type, the box shows a grey ghost completion (press **Tab** or **→** to take it), a list of matching tags (**↑ ↓** to move, **Enter** or **Tab** to take one), or a typo fix.
-4. **Controls.** Click a tag, or select it and press **Enter**, to open its control. **Esc** closes it. **Backspace** in a control removes the tag.
+1. **Plain Markdown underneath.** Each prompt extension is a [Markdown directive](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444): `:kind[label]`, for example `:lighting[golden hour]`. An extension that belongs to another extension carries it as an attribute: `:outfit[rainy day]{who=kai}`. The visual controls only read and write this text.
+2. **Words turn into prompt extensions.** When you finish a word or phrase that matches an option label or alias (`golden hour` is an alias of the Evening option), it becomes a prompt extension.
+3. **Suggestions.** As you type, the box shows a grey ghost completion (press **Tab** or **→** to take it), a list of matching extensions (**↑ ↓** to move, **Enter** or **Tab** to take one), or a typo fix.
+4. **Popovers.** Click a badge, or select it and press **Enter**, to open its popover. **Esc** closes it. **Backspace** in the popover removes the extension.
 5. **Prediction engine.** A 20,000-word vocabulary and a 4-gram model built from public-domain books and everyday sentences rank the next word. A suggestion appears only when the engine is sure enough: 70 % after one letter, 60 % after two, 50 % after three. Typos are matched with a keyboard-aware edit distance. Words you type are learned for the session.
 6. **Submit.** The round arrow button, or **Ctrl/⌘ + Enter**, calls `onSubmit` with the Markdown.
 
@@ -81,7 +92,7 @@ A preset is plain data plus optional pictures:
 
 ```ts
 interface Preset {
-  kinds: ReadonlyArray<TagKind>;
+  kinds: ReadonlyArray<ExtensionKind>;
   prompt?: string;
   corpus?: ReadonlyArray<string>;
   art?: ArtProvider;
@@ -91,18 +102,18 @@ interface Preset {
 
 | Field | What it is |
 |---|---|
-| `kinds` | The kinds of tag: character, place, time of day, and so on. |
+| `kinds` | The kinds of prompt extension: character, place, time of day, and so on. |
 | `prompt` | The Markdown the box starts with when you give no `value`. |
 | `corpus` | Extra example sentences. The engine learns their word order, so it predicts your domain better. |
-| `art` | Pictures for options: stickers on tags, portraits for Polaroids, pictures for postcards. Anything left out falls back to a generic icon for the kind. |
+| `art` | Pictures for options: stickers on badges, portraits for Polaroids, pictures for postcards. Anything left out falls back to a generic icon for the kind. |
 | `wardrobe` | Clothes for the `wardrobe` control. Make one with `createWardrobe`. |
 
-### A tag kind
+### An extension kind
 
 ```ts
-const mood: TagKind = {
+const mood: ExtensionKind = {
   id: 'mood',
-  role: 'tag',
+  role: 'detail',
   title: 'Mood',
   hint: 'How it feels',
   control: 'menu',
@@ -116,14 +127,16 @@ const mood: TagKind = {
 | Field | What it is |
 |---|---|
 | `id` | The directive name in Markdown (`:mood[calm]`). Lower case letters only. |
-| `role` | `tag` can appear many times. `intent` and `setting` appear once: a second one turns back into plain text. An `intent` tag is added at the start of the prompt. |
-| `title`, `hint` | Shown in the + menu and in the control. |
-| `control` | Which control opens: see below. |
+| `role` | `detail` can appear many times. `intent` and `setting` appear once: a second one turns back into plain text. An `intent` extension is added at the start of the prompt. |
+| `title`, `hint` | Shown in the + menu and in the popover. |
+| `control` | Which control the popover shows: see below. |
 | `options` | The choices. `label` is the text in the prompt, `aliases` are other words that turn into this option, `note` is shown under it in lists. |
-| `follows` | Optional. The id of another kind this tag belongs to. The outfit kind follows `who`, so an outfit knows whose clothes to show. |
-| `onlyWith` | Optional. `{ kind, value }`: show this kind in the + menu only when that other tag has that value. Video length only shows when the intent is a video. |
+| `follows` | Optional. The id of another kind this extension belongs to. The outfit kind follows `who`, so an outfit knows whose clothes to show. |
+| `onlyWith` | Optional. `{ kind, value }`: show this kind in the + menu only when that other extension has that value. Video length only shows when the intent is a video. |
 
 ### Controls
+
+The control is what the popover shows.
 
 | `control` | What it shows | Art it uses |
 |---|---|---|
@@ -134,7 +147,7 @@ const mood: TagKind = {
 | `frames` | A viewfinder that crops a picture to each ratio | Built-in light scene |
 | `stack` | A fanned stack of pictures | Built-in snapshots |
 | `tiles` | Swatches of art styles | Built-in style images |
-| `wardrobe` | Wheels of hats, tops, bottoms and shoes, outfit chips and the people who wear them | `preset.wardrobe`; falls back to `menu` without one |
+| `wardrobe` | Wheels of hats, tops, bottoms and shoes, outfit buttons and the people who wear them | `preset.wardrobe`; falls back to `menu` without one |
 
 ### Art
 
@@ -147,12 +160,12 @@ interface ArtProvider {
 }
 ```
 
-Return `null` for anything you do not draw, and the box uses a generic icon. `owner` is the value of the tag this one follows, if any.
+Return `null` for anything you do not draw, and the box uses a generic icon. `owner` is the value of the extension this one follows, if any.
 
 ### Wardrobe
 
 ```ts
-import { createWardrobe } from 'predictive-prompt-box';
+import { createWardrobe } from 'prompt-plus';
 
 const wardrobe = createWardrobe({
   wearers: {
@@ -188,18 +201,25 @@ Appends the prompt box to `host`.
 | Member | What it does |
 |---|---|
 | `el` | The prompt box card. |
+| `editor` | The element that holds the text editor. |
+| `layer` | The `PopoverLayer` that holds the box's popovers. See quiet mode below. |
+| `catalog` | The `Catalog` made from the preset: its kinds, options and labels. |
 | `ready` | A promise that settles when the editor is ready. |
 | `value()` | The prompt as Markdown. |
 | `setValue(markdown)` | Replaces the prompt. Safe before `ready`. |
 | `focus()` | Puts the cursor in the prompt. |
-| `addTag(kind)` | Adds an empty tag of that kind and opens its control, as the + menu does. |
+| `addExtension(kind)` | Adds an empty extension of that kind and opens its popover, as the + menu does. |
 | `submit()` | Calls `onSubmit` with the current Markdown. |
-| `automation()` | Hooks to drive the box from code, for demos and tests: `load`, `type`, `accept`, `open(kind, nth)`, `tag(kind, nth)`. `null` before `ready`. |
-| `destroy()` | Removes the box, its popups and every listener. |
+| `automation()` | Hooks to drive the box from code, for demos and tests: `load`, `type`, `accept`, `open(kind, nth)`, `badge(kind, nth)`. `null` before `ready`. |
+| `destroy()` | Removes the box, its popovers and every listener. |
+
+### Quiet mode
+
+Set `box.layer.quiet = true` while you drive the box from code, for a demo or a recording. In quiet mode the box does not take the focus when a popover opens, closes or picks a value. A scroll moves an open popover with its badge and does not close it. New badges arrive with no animation. Set it back to `false` when you stop.
 
 ### `definePromptBox({ tag?, preset? })`
 
-Registers the custom element (default tag `prompt-box`) and returns its class. Calling it again returns the class already registered.
+Registers the custom element (default element name `prompt-box`) and returns its class. Calling it again returns the class already registered.
 
 | Element API | |
 |---|---|
@@ -213,13 +233,13 @@ Registers the custom element (default tag `prompt-box`) and returns its class. C
 
 ### Other exports
 
-`createCatalog`, `createWardrobe`, `makeTag` and `paintTag` (draw a tag outside the editor), `tagSticker`, `kindIcon`, `optionPortrait`, `optionPicture`, `CONTROLS` (the control functions, to show a control on its own), `glyph`, `Layer`, and the types.
+`createCatalog`, `createWardrobe`, `makeBadge` and `paintBadge` (draw a badge outside the editor), `badgeSticker`, `kindIcon`, `optionPortrait`, `optionPicture`, `CONTROLS` (the control functions, to show a control on its own), `glyph`, `PopoverLayer`, and the types.
 
 ## Styling
 
-All classes start with `ppb-`, and all colours and sizes are custom properties on `.ppb-scope` in `style.css` (`--ppb-ink`, `--ppb-tray`, `--ppb-chip`, `--ppb-leading`, …). Override them on a parent to restyle the box. Each kind has its own chip colour. `style.css` sets colours for the example preset's kinds; give your own kinds theirs: `.ppb-scope [data-kind="mood"] { --ppb-chip: #b4d8a8; }`.
+All classes start with `pp-`, and all colours and sizes are custom properties on `.pp-scope` in `style.css` (`--pp-ink`, `--pp-tray`, `--pp-badge`, `--pp-leading`, …). Override them on a parent to restyle the box. Each kind has its own badge colour. `style.css` sets colours for the example preset's kinds; give your own kinds theirs: `.pp-scope [data-kind="mood"] { --pp-badge: #b4d8a8; }`.
 
-Popups are placed in a layer appended to `document.body`, clipped to the nearest scrolling box, so they work inside sheets, dialogs and scrolling panels.
+Popovers are placed in a layer appended to `document.body`, clipped to the nearest scrolling box, so they work inside sheets, dialogs and scrolling panels.
 
 ## Using the TypeScript source
 
@@ -248,8 +268,8 @@ How it was designed, researched and measured is in `docs/DESIGN.md`. Rules for t
 
 | Folder | What is in it |
 |---|---|
-| `src/core/` | The editor (Milkdown and ProseMirror), prediction, matching, the popup layer, the catalog and the wardrobe logic |
-| `src/controls/` | The picker controls and the + menu |
+| `src/core/` | The editor (Milkdown and ProseMirror), prediction, matching, the popover layer, the badges, the catalog and the wardrobe logic |
+| `src/controls/` | The controls shown in popovers, and the + menu |
 | `src/art/` | Built-in pictures: kind icons, places, light scenes, style swatches, paint textures |
 | `src/model/` | The word list, the 4-gram model and the training sentences |
 | `src/presets/family/` | The example preset |

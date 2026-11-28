@@ -1,8 +1,8 @@
-import type { TagKind, TagOption } from '../../types.js';
+import type { ExtensionKind, ExtensionOption } from '../../types.js';
 
-const option = (value: string, label: string, note: string, aliases: ReadonlyArray<string> = []): TagOption => ({ value, label, note, aliases });
+const option = (value: string, label: string, note: string, aliases: ReadonlyArray<string> = []): ExtensionOption => ({ value, label, note, aliases });
 
-export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
+export const FAMILY_KINDS: ReadonlyArray<ExtensionKind> = [
   {
     id: 'intent',
     role: 'intent',
@@ -16,7 +16,7 @@ export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
   },
   {
     id: 'who',
-    role: 'tag',
+    role: 'detail',
     title: 'Character',
     hint: 'Who is in it',
     control: 'polaroids',
@@ -29,7 +29,7 @@ export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
   },
   {
     id: 'location',
-    role: 'tag',
+    role: 'detail',
     title: 'Place',
     hint: 'Where it happens',
     control: 'postcards',
@@ -42,7 +42,7 @@ export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
   {
     id: 'outfit',
     follows: 'who',
-    role: 'tag',
+    role: 'detail',
     title: 'Outfit',
     hint: 'What they wear',
     control: 'wardrobe',
@@ -56,7 +56,7 @@ export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
   },
   {
     id: 'style',
-    role: 'tag',
+    role: 'detail',
     title: 'Style',
     hint: 'What it looks like',
     control: 'tiles',
@@ -71,7 +71,7 @@ export const FAMILY_KINDS: ReadonlyArray<TagKind> = [
   },
   {
     id: 'lighting',
-    role: 'tag',
+    role: 'detail',
     title: 'Time of day',
     hint: 'The light at that time',
     control: 'slider',

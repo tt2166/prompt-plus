@@ -1,32 +1,31 @@
-import type { ArtProvider, Preset, TagKind, TagOption, Wardrobe } from '../types.js';
+import type { ArtProvider, ExtensionKind, ExtensionOption, Preset, Wardrobe } from '../types.js';
+import { escapeForPattern } from './text.js';
 
 export interface Catalog {
-  readonly kinds: ReadonlyArray<TagKind>;
+  readonly kinds: ReadonlyArray<ExtensionKind>;
   readonly single: ReadonlySet<string>;
   readonly art: ArtProvider;
   readonly wardrobe: Wardrobe | null;
   isKind(id: string): boolean;
-  kindOf(id: string): TagKind | undefined;
-  optionOf(kind: string, value: string): TagOption | undefined;
-  optionByLabel(kind: string, label: string): TagOption | undefined;
+  kindOf(id: string): ExtensionKind | undefined;
+  optionOf(kind: string, value: string): ExtensionOption | undefined;
+  optionByLabel(kind: string, label: string): ExtensionOption | undefined;
   labelOf(kind: string, value: string): string;
   shownLabel(kind: string, value: string): string;
   valueIn(markdown: string, kind: string): string | null;
 }
 
-const escapeForPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 export function createCatalog(preset: Preset): Catalog {
-  const byId = new Map<string, TagKind>(preset.kinds.map((kind) => [kind.id, kind]));
-  const optionOf = (kind: string, value: string): TagOption | undefined => byId.get(kind)?.options.find((item) => item.value === value);
-  const optionByLabel = (kind: string, label: string): TagOption | undefined => {
+  const byId = new Map<string, ExtensionKind>(preset.kinds.map((kind) => [kind.id, kind]));
+  const optionOf = (kind: string, value: string): ExtensionOption | undefined => byId.get(kind)?.options.find((item) => item.value === value);
+  const optionByLabel = (kind: string, label: string): ExtensionOption | undefined => {
     const wanted = label.trim().toLowerCase();
     return byId.get(kind)?.options.find((item) => item.label.toLowerCase() === wanted || item.aliases.includes(wanted));
   };
   const labelOf = (kind: string, value: string): string => optionOf(kind, value)?.label ?? value;
   return {
     kinds: preset.kinds,
-    single: new Set(preset.kinds.filter((kind) => kind.role !== 'tag').map((kind) => kind.id)),
+    single: new Set(preset.kinds.filter((kind) => kind.role !== 'detail').map((kind) => kind.id)),
     art: preset.art ?? {},
     wardrobe: preset.wardrobe ?? null,
     isKind: (id) => byId.has(id),

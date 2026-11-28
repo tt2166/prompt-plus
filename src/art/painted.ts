@@ -1,3 +1,5 @@
+import { clamp } from '../core/maths.js';
+import { sharpnessNow } from './canvas.js';
 import { BASE, CLOUDS, HEIGHT, lightAt, mix, MOON, PAPER, SPARKLE, SPARKLES, STARS, TOP, WIDTH } from './moments.js';
 import { inked as inkedOn, layersOf, placed, type Layer, type Matrix } from './ink.js';
 import { grain, PAINT_SCALE, type Masks } from './paint.js';
@@ -8,7 +10,6 @@ export interface PaintedScene {
   paint(position: number): void;
 }
 
-const SHARPEST = 3;
 const SUN_SIZE = 20;
 const SHADOW = { tuck: 1.5, solid: 0.4, falloff: 1.3, side: 2.2, strength: 1.9, seed: 41, trail: 0.4 };
 const SPARKLE_SHAPE = new Path2D(SPARKLE);
@@ -18,12 +19,21 @@ const WASH = 0.4;
 const MOON_PAINT = '#ffe58a';
 const CLOUD_EDGE: readonly [number, number, number] = [14, 286, 34];
 
+const grainLevels = new Map<string, Uint8Array>();
+
+function levelsFor(width: number, height: number): Uint8Array {
+  const key = `${width}x${height}`;
+  const levels = grainLevels.get(key) ?? Uint8Array.from({ length: width * height }, (_, index) => Math.floor(grain(index % width, Math.floor(index / width), SHADOW.seed) * 256));
+  grainLevels.set(key, levels);
+  return levels;
+}
+
 export function paintedScene(masks: Masks): PaintedScene | null {
   const el = document.createElement('canvas');
-  const sharpness = Math.min(SHARPEST, Math.max(1, window.devicePixelRatio || 1)) * 1.07;
+  const sharpness = sharpnessNow(1) * 1.07;
   el.width = Math.round(WIDTH * sharpness);
   el.height = Math.round((HEIGHT - TOP) * sharpness);
-  el.className = 'ppb-light__picture';
+  el.className = 'pp-light__picture';
   const context = el.getContext('2d');
   if (!context) return null;
   const layers = layersOf(masks);
@@ -37,7 +47,7 @@ export function paintedScene(masks: Masks): PaintedScene | null {
     veil.width = grains.width;
     veil.height = grains.height;
   }
-  const levels = grains ? Uint8Array.from({ length: grains.width * grains.height }, (_, index) => Math.floor(grain(index % grains.width, Math.floor(index / grains.width), SHADOW.seed) * 256)) : null;
+  const levels = grains ? levelsFor(grains.width, grains.height) : null;
 
   const castShadow = (reach: number, drop: number, colour: string, opacity: number): void => {
     if (!shade || !veil || !veilPen || !grains || !levels) return;
@@ -60,7 +70,7 @@ export function paintedScene(masks: Masks): PaintedScene | null {
       const to = Math.min(width - 1, Math.ceil((far - boxLeft) * PAINT_SCALE));
       for (let column = from; column <= to; column += 1) {
         const x = boxLeft + (column + 0.5) / PAINT_SCALE;
-        const edge = Math.max(0, Math.min(1, Math.min(x - near, far - x) / soft));
+        const edge = clamp(Math.min(x - near, far - x) / soft, 0, 1);
         if ((levels[row * width + column] ?? 255) < kept * edge * 256) data[(row * width + column) * 4 + 3] = 255;
       }
     }
@@ -129,7 +139,7 @@ export function paintedScene(masks: Masks): PaintedScene | null {
 
       for (const [name, start, travel, y, size] of CLOUDS) {
         const x = start + progress * travel;
-        const inFrame = Math.max(0, Math.min(1, (x - CLOUD_EDGE[0]) / CLOUD_EDGE[2], (CLOUD_EDGE[1] - x) / CLOUD_EDGE[2]));
+        const inFrame = clamp(Math.min((x - CLOUD_EDGE[0]) / CLOUD_EDGE[2], (CLOUD_EDGE[1] - x) / CLOUD_EDGE[2]), 0, 1);
         if (inFrame > 0) place(name === 'cloudB' ? 'cloudB' : 'cloudA', mix(sky, now.cloud, inFrame), 1, [size, 0, 0, size, x, y]);
       }
 

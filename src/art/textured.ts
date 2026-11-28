@@ -1,4 +1,5 @@
-import { fading, grainSheet, patchy, scaled, tonePixel, weavePixel, wornAt } from './grains.js';
+import { sharpnessNow, sheetOf } from './canvas.js';
+import { fading, grainSheet, luma, patchy, scaled, tonePixel, weavePixel, wornAt } from './grains.js';
 import { grain } from './paint.js';
 
 type Backdrop = readonly [string, string, string];
@@ -12,8 +13,6 @@ const BACKDROPS: Readonly<Record<string, Backdrop>> = {
 const SEED = 91;
 const HIGH: readonly [number, number] = [0, 0.62];
 const LOW: readonly [number, number] = [1, 0.42];
-const SHARPEST = 3;
-const SHARP_ENOUGH = 2;
 const SOLID = 250;
 const FIGURE_GRAINS = 0.5;
 const DARK = 0.25;
@@ -22,17 +21,21 @@ const BACKDROP_GRAINS = 0.6;
 const LIFTED = 0.35;
 
 function tinted(sheet: HTMLCanvasElement | null, colour: string): HTMLCanvasElement | null {
-  if (!sheet) return null;
-  const layer = document.createElement('canvas');
-  layer.width = sheet.width;
-  layer.height = sheet.height;
-  const pen = layer.getContext('2d');
-  if (!pen) return null;
-  pen.fillStyle = colour;
-  pen.fillRect(0, 0, layer.width, layer.height);
-  pen.globalCompositeOperation = 'destination-in';
-  pen.drawImage(sheet, 0, 0);
-  return layer;
+  const layer = sheet ? sheetOf(sheet.width, sheet.height) : null;
+  if (!sheet || !layer) return null;
+  layer.pen.fillStyle = colour;
+  layer.pen.fillRect(0, 0, sheet.width, sheet.height);
+  layer.pen.globalCompositeOperation = 'destination-in';
+  layer.pen.drawImage(sheet, 0, 0);
+  return layer.canvas;
+}
+
+const backdropGrains = new Map<number, readonly [HTMLCanvasElement | null, HTMLCanvasElement | null]>();
+
+function backdropGrainsFor(side: number): readonly [HTMLCanvasElement | null, HTMLCanvasElement | null] {
+  const sheets = backdropGrains.get(side) ?? [grainSheet(side, side, SEED + 2, scaled(fading(HIGH), BACKDROP_GRAINS)), grainSheet(side, side, SEED + 4, scaled(fading(LOW), BACKDROP_GRAINS))];
+  backdropGrains.set(side, sheets);
+  return sheets;
 }
 
 function grained(figure: CanvasRenderingContext2D, side: number, seed = SEED, amount = FIGURE_GRAINS, woven = false): void {
@@ -44,7 +47,7 @@ function grained(figure: CanvasRenderingContext2D, side: number, seed = SEED, am
       if ((data[at + 3] ?? 0) < SOLID) continue;
       if (grain(column, row, seed) >= amount * patchy(row / side, wornAt(column, row, seed))) continue;
       const [red, green, blue] = [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
-      const dark = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255 < DARK;
+      const dark = luma(red, green, blue) / 255 < DARK;
       const [toneRed, toneGreen, toneBlue] = woven ? weavePixel(red, green, blue, grain(column, row, seed + 7) < LIFTED) : tonePixel(red, green, blue, dark ? ON_DARK : 1);
       data[at] = toneRed;
       data[at + 1] = toneGreen;
@@ -53,8 +56,6 @@ function grained(figure: CanvasRenderingContext2D, side: number, seed = SEED, am
   }
   figure.putImageData(pixels, 0, 0);
 }
-
-const sharpnessNow = (): number => Math.min(SHARPEST, Math.max(SHARP_ENOUGH, window.devicePixelRatio || 1));
 
 function rastered(art: SVGSVGElement, side: number): Promise<HTMLImageElement | null> {
   const copy = art.cloneNode(true);
@@ -73,13 +74,11 @@ function rastered(art: SVGSVGElement, side: number): Promise<HTMLImageElement | 
 export async function grainedArt(art: SVGSVGElement, size: number, seed: number, amount: number): Promise<HTMLCanvasElement | null> {
   const side = Math.round(size * sharpnessNow());
   const picture = await rastered(art, side);
-  const el = document.createElement('canvas');
-  el.width = el.height = side;
-  const pen = el.getContext('2d', { willReadFrequently: true });
-  if (!picture || !pen) return null;
-  pen.drawImage(picture, 0, 0, side, side);
-  grained(pen, side, seed, amount, true);
-  return el;
+  const drawn = sheetOf(side, side, { willReadFrequently: true });
+  if (!picture || !drawn) return null;
+  drawn.pen.drawImage(picture, 0, 0, side, side);
+  grained(drawn.pen, side, seed, amount, true);
+  return drawn.canvas;
 }
 
 export async function texturedPortrait(art: SVGSVGElement, value: string, size: number, className: string): Promise<HTMLCanvasElement | null> {
@@ -87,21 +86,20 @@ export async function texturedPortrait(art: SVGSVGElement, value: string, size: 
   if (!backdrop) return null;
   const side = Math.round(size * sharpnessNow());
   const picture = await rastered(art, side);
-  const el = document.createElement('canvas');
-  const figure = document.createElement('canvas');
-  el.width = el.height = figure.width = figure.height = side;
-  const context = el.getContext('2d');
-  const figurePen = figure.getContext('2d', { willReadFrequently: true });
-  if (!picture || !context || !figurePen) return null;
+  const drawn = sheetOf(side, side);
+  const figure = sheetOf(side, side, { willReadFrequently: true });
+  if (!picture || !drawn || !figure) return null;
+  const { canvas: el, pen: context } = drawn;
   const [high, middle, low] = backdrop;
+  const [highGrains, lowGrains] = backdropGrainsFor(side);
   context.fillStyle = middle;
   context.fillRect(0, 0, side, side);
-  for (const layer of [tinted(grainSheet(side, side, SEED + 2, scaled(fading(HIGH), BACKDROP_GRAINS)), high), tinted(grainSheet(side, side, SEED + 4, scaled(fading(LOW), BACKDROP_GRAINS)), low)]) {
+  for (const layer of [tinted(highGrains, high), tinted(lowGrains, low)]) {
     if (layer) context.drawImage(layer, 0, 0);
   }
-  figurePen.drawImage(picture, 0, 0, side, side);
-  grained(figurePen, side);
-  context.drawImage(figure, 0, 0);
+  figure.pen.drawImage(picture, 0, 0, side, side);
+  grained(figure.pen, side);
+  context.drawImage(figure.canvas, 0, 0);
   el.className = className;
   el.setAttribute('aria-hidden', 'true');
   return el;
