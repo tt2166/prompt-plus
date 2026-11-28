@@ -11,6 +11,7 @@
 - **→** takes a word suggestion but no longer an extension.
 - Taking a word suggestion inserts only the word; it no longer turns a phrase before it into a badge.
 - `automation().type()` follows the same rule: typed text stays text. Call `automation().accept()` to take a suggestion.
+- The README is short, with a recording of the box (`docs/demo.gif`).
 
 Autocomplete for prompt extensions:
 
