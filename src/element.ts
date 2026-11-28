@@ -66,16 +66,26 @@ export function definePromptBox(options: DefineOptions = {}): CustomElementConst
     }
 
     disconnectedCallback(): void {
-      this.current?.destroy();
-      this.current = null;
+      this.leave();
     }
 
     attributeChangedCallback(): void {
       if (this.current) this.rebuild();
     }
 
+    private leave(): void {
+      if (!this.current) return;
+      this.initial = this.current.value();
+      this.current.destroy();
+      this.current = null;
+    }
+
     private rebuild(): void {
-      if (!this.isConnected || !this.chosen) return;
+      if (!this.isConnected) return;
+      if (!this.chosen) {
+        this.leave();
+        return;
+      }
       const value = this.current?.value() ?? this.initial ?? this.getAttribute('value') ?? undefined;
       this.current?.destroy();
       this.initial = null;

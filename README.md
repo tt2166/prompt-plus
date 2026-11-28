@@ -18,6 +18,10 @@ The package is not on the npm registry yet. Install it from GitHub, pinned to a 
 npm install git+https://github.com/tt2166/prompt-plus.git#v0.2.0
 ```
 
+A git install builds `dist/` with the `prepare` script. If your project sets `ignore-scripts`, that build does not run: use the TypeScript source (see below), or run `npm run build` in the package folder.
+
+`p5.brush` names `p5` as a peer dependency. The library uses only the standalone build, so `p5` is not needed: set `omit=peer` in your `.npmrc` if you do not want it installed.
+
 Then load the styles once:
 
 ```ts
@@ -82,7 +86,7 @@ Each extension has a **kind** (character, place, time of day, and so on). The ki
 1. **Plain Markdown underneath.** Each prompt extension is a [Markdown directive](https://talk.commonmark.org/t/generic-directives-plugins-syntax/444): `:kind[label]`, for example `:lighting[golden hour]`. An extension that belongs to another extension carries it as an attribute: `:outfit[rainy day]{who=kai}`. The visual controls only read and write this text.
 2. **Words turn into prompt extensions.** When you finish a word or phrase that matches an option label or alias (`golden hour` is an alias of the Evening option), it becomes a prompt extension.
 3. **Suggestions.** As you type, the box shows a grey ghost completion (press **Tab** or **→** to take it), a list of matching extensions (**↑ ↓** to move, **Enter** or **Tab** to take one), or a typo fix.
-4. **Popovers.** Click a badge, or select it and press **Enter**, to open its popover. **Esc** closes it. **Backspace** in the popover removes the extension.
+4. **Popovers.** Click a badge, or select it and press **Enter**, to open its popover. The arrow keys move between the choices, and **Tab** leaves the group. **Esc** closes it. **Backspace** in the popover removes the extension.
 5. **Prediction engine.** A 20,000-word vocabulary and a 4-gram model built from public-domain books and everyday sentences rank the next word. A suggestion appears only when the engine is sure enough: 70 % after one letter, 60 % after two, 50 % after three. Typos are matched with a keyboard-aware edit distance. Words you type are learned for the session.
 6. **Submit.** The round arrow button, or **Ctrl/⌘ + Enter**, calls `onSubmit` with the Markdown.
 
@@ -132,7 +136,7 @@ const mood: ExtensionKind = {
 | `control` | Which control the popover shows: see below. |
 | `options` | The choices. `label` is the text in the prompt, `aliases` are other words that turn into this option, `note` is shown under it in lists. |
 | `follows` | Optional. The id of another kind this extension belongs to. The outfit kind follows `who`, so an outfit knows whose clothes to show. |
-| `onlyWith` | Optional. `{ kind, value }`: show this kind in the + menu only when that other extension has that value. Video length only shows when the intent is a video. |
+| `onlyWith` | Optional. `{ kind, value }`: show this kind in the + menu when that other extension has that value, or when the prompt does not have that other extension yet. Video length does not show when the intent is an image. |
 
 ### Controls
 
@@ -206,7 +210,7 @@ Appends the prompt box to `host`.
 | `catalog` | The `Catalog` made from the preset: its kinds, options and labels. |
 | `ready` | A promise that settles when the editor is ready. |
 | `value()` | The prompt as Markdown. |
-| `setValue(markdown)` | Replaces the prompt. Safe before `ready`. |
+| `setValue(markdown)` | Replaces the prompt. Safe before `ready`. It does not call `onChange`. |
 | `focus()` | Puts the cursor in the prompt. |
 | `addExtension(kind)` | Adds an empty extension of that kind and opens its popover, as the + menu does. |
 | `submit()` | Calls `onSubmit` with the current Markdown. |
@@ -241,6 +245,20 @@ All classes start with `pp-`, and all colours and sizes are custom properties on
 
 Popovers are placed in a layer appended to `document.body`, clipped to the nearest scrolling box, so they work inside sheets, dialogs and scrolling panels.
 
+## Security
+
+The box treats Markdown from `value`, `setValue()` and the `value` attribute, and text that the user types or pastes, as not trusted.
+
+- Nothing in the Markdown can run script. Raw HTML is shown as text.
+- A Markdown image is shown as its source text (`![alt](url)`). The box does not load it, so a prompt cannot make the browser call another server.
+- A pasted badge is kept only when its kind is in the preset. The owner of an extension (`{who=kai}`) is kept only when it is an option of the kind it follows.
+- Quotes and lists nested more than 12 levels deep are made flat.
+- `value()` and `onSubmit` give you Markdown. It can hold raw HTML and links that the user typed. If your app shows that Markdown as HTML, sanitise it there.
+
+Content Security Policy: the art uses `data:` images, so the page needs `img-src data:`. The library sets SVG with `innerHTML`, so it does not work under `require-trusted-types-for 'script'`.
+
+The words a box learns stay in that box, in memory, until `destroy()`. They are not stored and not shared with other boxes.
+
 ## Using the TypeScript source
 
 The package also exports its TypeScript source under the `source` condition. A Vite project can use it directly, with no build step:
@@ -250,6 +268,8 @@ export default defineConfig({ resolve: { conditions: ['source'] } });
 ```
 
 and in `tsconfig.json`: `"customConditions": ["source"]`. The portfolio this came from uses it this way.
+
+The source imports `p5.brush/standalone`, which has no types of its own. Copy `src/p5-brush.d.ts` from this package into your project, so that your type check knows that module.
 
 ## Develop
 

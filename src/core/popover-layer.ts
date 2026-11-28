@@ -12,6 +12,7 @@ interface OpenOptions {
 const GAP = 10;
 const GUTTER = 8;
 const CLOSE_FALLBACK_MS = 220;
+const OPENING_MS = 120;
 
 function scrollBox(start: HTMLElement): HTMLElement | null {
   for (let node = start.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -27,6 +28,7 @@ export class PopoverLayer {
   private anchor: HTMLElement | null = null;
   private anchoredAt: { readonly left: number; readonly top: number } | null = null;
   private onClose: (() => void) | null = null;
+  private openedAt = 0;
   private readonly cleanups: Array<() => void>;
   focusHost: (() => void) | null = null;
   quiet = false;
@@ -47,8 +49,10 @@ export class PopoverLayer {
         this.close(true);
       }, true),
       on(window, 'scroll', (event) => {
-        if (!this.popover || (event.target instanceof Node && this.popover.contains(event.target))) return;
+        if (!this.popover || !this.anchor) return;
+        if (event.target instanceof Node && !event.target.contains(this.anchor)) return;
         if (this.quiet) this.follow();
+        else if (performance.now() - this.openedAt < OPENING_MS) this.reposition();
         else this.close();
       }, true),
       on(window, 'resize', () => this.close()),
@@ -63,6 +67,7 @@ export class PopoverLayer {
     this.close();
     this.anchor = anchor;
     this.onClose = options.onClose;
+    this.openedAt = performance.now();
     this.popover = el('div', 'pp-popover', { role: 'dialog', 'aria-label': options.label, 'data-control': options.control, ...(options.kind ? { 'data-kind': options.kind } : {}) }, [...(options.heading ? [el('p', 'pp-popover__heading', undefined, [options.heading])] : []), content]);
     this.el.append(this.popover);
     this.reposition();
@@ -115,12 +120,16 @@ export class PopoverLayer {
     leaving.dataset['state'] = 'closed';
     leaving.setAttribute('aria-hidden', 'true');
     leaving.inert = true;
-    const fallback = window.setTimeout(() => leaving.remove(), CLOSE_FALLBACK_MS);
+    const leave = (): void => {
+      leaving.remove();
+      if (!this.popover) this.el.style.removeProperty('clip-path');
+    };
+    const fallback = window.setTimeout(leave, CLOSE_FALLBACK_MS);
     const finish = (event: AnimationEvent): void => {
       if (event.target !== leaving) return;
       leaving.removeEventListener('animationend', finish);
       window.clearTimeout(fallback);
-      leaving.remove();
+      leave();
     };
     leaving.addEventListener('animationend', finish);
     this.popover = null;

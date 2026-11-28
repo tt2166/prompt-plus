@@ -82,6 +82,8 @@ export interface Light {
   readonly wall: { readonly left: string; readonly right: string; readonly gable: string };
 }
 
+export const LAST_MOMENT = MOMENTS.length - 1;
+
 export function lightAt(position: number): Light | null {
   const last = MOMENTS.length - 1;
   const clamped = clamp(position, 0, last);

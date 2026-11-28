@@ -12,7 +12,7 @@ export interface PaintedScene {
 
 const SUN_SIZE = 20;
 const SHADOW = { tuck: 1.5, solid: 0.4, falloff: 1.3, side: 2.2, strength: 1.9, seed: 41, trail: 0.4 };
-const SPARKLE_SHAPE = new Path2D(SPARKLE);
+let sparkle: Path2D | null = null;
 const KNOB: readonly [number, number, number] = [147.9, 165.4, 1];
 const SUN_SETS_AT = 188;
 const WASH = 0.4;
@@ -108,6 +108,8 @@ export function paintedScene(masks: Masks): PaintedScene | null {
       place('low', now.sky[2]);
 
       if (now.stars > 0.01) {
+        sparkle ??= new Path2D(SPARKLE);
+        const sparkleShape = sparkle;
         context.fillStyle = '#fffaf0';
         context.globalAlpha = now.stars * 0.85;
         for (const [x, y, radius] of STARS) {
@@ -121,7 +123,7 @@ export function paintedScene(masks: Masks): PaintedScene | null {
           context.save();
           context.translate(x, y);
           context.scale(size * 1.25, size * 1.25);
-          context.fill(SPARKLE_SHAPE);
+          context.fill(sparkleShape);
           context.restore();
         }
         context.globalAlpha = 1;

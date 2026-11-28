@@ -22,6 +22,37 @@ Cleanup, with the same behaviour and the same pixels:
 - `PromptBox.editor`, `layer` and `catalog`, and the quiet mode of the popover layer, are now in the README.
 - Shared helpers replace repeated code: `clamp`, the radio group and its focus, the spring step, the canvas sheet and copy, `luma`, `sticker`, and one search for an extension in the document.
 
+Fixes from a code and security audit:
+
+- **Security.**
+  - A Markdown image is now shown as text and is not loaded. Before, a prompt could make the browser fetch any address.
+  - A pasted badge with a kind that is not in the preset is not kept. Before, pasted HTML could put hidden text in the Markdown that `onSubmit` sends. An owner (`{who=…}`) is kept only when it is an option of the kind it follows.
+  - Quotes and lists nested more than 12 levels deep are made flat. Before, about 1,000 `>` characters broke the editor.
+  - Inputs that froze the editor are now fast: 1,000 badges load in about 0.4 s (was 4.3 s), and a label with 200,000 spaces loads in about 60 ms (was 12.8 s).
+  - A kind id with a quote no longer breaks the editor. Art tables are no longer read through `Object.prototype` (`constructor`, `__proto__`).
+- **Editor.**
+  - Text inserted in one go (dictation, a text expander) that ends in a known phrase no longer throws and is no longer lost.
+  - A second once-only extension with no value no longer stops all typing. The once-only rule now also runs on the first value and on `setValue`.
+  - `setValue` updates the Generate button. Blank lines do not enable it.
+  - The + menu opens its popover also when all text is selected, or the caret is in a list, a quote or a code block.
+  - A popover does not close when another part of the page scrolls, or from the scroll that the + menu itself starts.
+  - The suggestion list is no longer hidden after a popover closed inside a scrolling panel. The list opens above the caret when there is no room below.
+  - **Shift + Tab** no longer accepts a suggestion.
+  - `onlyWith` now reads labels that Markdown escapes (`3\:2`). Aliases match in any letter case.
+  - Quiet mode gives the focus back to the element that had it.
+- **`<prompt-box>`.** The element keeps its text when it is moved in the page. `preset = null` removes the box.
+- **Controls.**
+  - The ratio viewfinder has the right size when motion is on (it was about 6 % too small until the first hover).
+  - The time-of-day picture now covers dawn to night for any number of options, and its first frame no longer moves the wrong way.
+  - Radio groups have one tab stop, and the up and down arrows move in them. The menu has a name. The wardrobe wheels name the worn garment (`aria-activedescendant`) and take **Home** and **End**.
+  - A wardrobe value is read back when a wearer has an empty rack. Ratio values that are not `a:b`, and very large image counts, no longer break their pictures.
+  - Reduced motion now covers the popover close, the + button, the wardrobe and the slider.
+  - A failed canvas is no longer kept in a cache for the life of the page.
+- **Package.**
+  - A git install now builds `dist/` (`prepare`). Before, the install in this README gave a package with no built files.
+  - The package can be imported in Node (no `Path2D` at import).
+  - CI has a read-only token and runs `npm audit`.
+
 ## 0.1.0
 
 - First release, moved out of T's portfolio.

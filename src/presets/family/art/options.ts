@@ -1,5 +1,6 @@
 import { sticker } from '../../../art/stickers.js';
 import { art } from '../../../core/dom.js';
+import { owned } from '../../../core/tables.js';
 import type { ArtProvider } from '../../../types.js';
 import { familyWardrobe } from '../wardrobe.js';
 import { FACES, PEOPLE } from './people.js';
@@ -86,7 +87,7 @@ export const familyArt: ArtProvider = {
     return shapes ? sticker(shapes) : null;
   },
   portrait: (kind, value) => {
-    const drawing = kind === 'who' ? PEOPLE[value] : SHAPES[`${kind}/${value}`];
+    const drawing = kind === 'who' ? owned(PEOPLE, value) : SHAPES[`${kind}/${value}`];
     return drawing ? art(drawing, 'pp-art pp-art--flat', '0 0 24 24') : null;
   },
   picture: (kind, value, className) => sticker(SHAPES[`${kind}/${value}`] ?? '', `pp-art ${className}`),

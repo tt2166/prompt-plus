@@ -11,7 +11,7 @@ export interface Layer {
 export type Layers = ReadonlyMap<PartName, Layer>;
 export type Matrix = readonly [number, number, number, number, number, number];
 
-const shared = new WeakMap<Masks, Layers | null>();
+const shared = new WeakMap<Masks, Layers>();
 
 function scratchLayers(masks: Masks): Layers | null {
   const layers = new Map<PartName, Layer>();
@@ -24,8 +24,9 @@ function scratchLayers(masks: Masks): Layers | null {
 }
 
 export function layersOf(masks: Masks): Layers | null {
-  if (!shared.has(masks)) shared.set(masks, scratchLayers(masks));
-  return shared.get(masks) ?? null;
+  const layers = shared.get(masks) ?? scratchLayers(masks);
+  if (layers) shared.set(masks, layers);
+  return layers;
 }
 
 export function inked(layers: Layers, name: PartName, colour: string): Layer | null {

@@ -19,7 +19,7 @@ for (const file of files) {
     const code = line.replace(/https?:\/\/\S+/g, '').replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "''");
     if (/\/\*/.test(code)) note(file, at, 'block comment');
     if (!isCss && /\/\//.test(code)) note(file, at, 'line comment');
-    if (!isCss && /:\s*any\b|<any>|as any\b/.test(line)) note(file, at, 'any type');
+    if (!isCss && /[:<,|&=(]\s*any\b|\bas\s+any\b|\bany\s*[\[\]|&>,)]/.test(code)) note(file, at, 'any type');
     if (isCss && /!important/.test(line)) note(file, at, '!important');
     if (isCss && /:active\b/.test(line)) note(file, at, ':active does not fire for touches in iOS Safari');
   });

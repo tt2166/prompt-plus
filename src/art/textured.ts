@@ -1,3 +1,4 @@
+import { owned } from '../core/tables.js';
 import { sharpnessNow, sheetOf } from './canvas.js';
 import { fading, grainSheet, luma, patchy, scaled, tonePixel, weavePixel, wornAt } from './grains.js';
 import { grain } from './paint.js';
@@ -82,7 +83,7 @@ export async function grainedArt(art: SVGSVGElement, size: number, seed: number,
 }
 
 export async function texturedPortrait(art: SVGSVGElement, value: string, size: number, className: string): Promise<HTMLCanvasElement | null> {
-  const backdrop = BACKDROPS[value];
+  const backdrop = owned(BACKDROPS, value);
   if (!backdrop) return null;
   const side = Math.round(size * sharpnessNow());
   const picture = await rastered(art, side);

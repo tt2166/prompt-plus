@@ -20,6 +20,8 @@ interface PredictState {
 type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; readonly index: number };
 
 const LOOK_BEHIND = 60;
+const LIST_GAP = 10;
+const LIST_GUTTER = 8;
 const IDLE: PredictState = { items: [], index: 0, cursor: 0, dismissed: false };
 const key = new PluginKey<PredictState>('ppPredict');
 
@@ -160,7 +162,7 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         const top = current.items[current.index];
         if (!top) return false;
         const count = current.items.length;
-        if (event.key === 'Tab' || (event.key === 'Enter' && top.type === 'extension')) {
+        if ((event.key === 'Tab' && !event.shiftKey) || (event.key === 'Enter' && top.type === 'extension')) {
           accept(view, top, current.cursor, extensionType, grammar);
           return true;
         }
@@ -199,8 +201,11 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
         if (!current || !top || list.hidden) return;
         const anchor = latest.coordsAtPos(current.cursor - top.matched);
         const width = list.offsetWidth;
-        list.style.left = `${clamp(anchor.left - 8, 8, window.innerWidth - width - 8)}px`;
-        list.style.top = `${anchor.bottom + 10}px`;
+        const height = list.offsetHeight;
+        const below = anchor.bottom + LIST_GAP;
+        const above = anchor.top - LIST_GAP - height;
+        list.style.left = `${clamp(anchor.left - LIST_GUTTER, LIST_GUTTER, window.innerWidth - width - LIST_GUTTER)}px`;
+        list.style.top = `${below + height > window.innerHeight - LIST_GUTTER && above >= LIST_GUTTER ? above : below}px`;
       };
       const stopScroll = on(window, 'scroll', (event) => {
         if (!(event.target instanceof Node && list.contains(event.target))) place();
