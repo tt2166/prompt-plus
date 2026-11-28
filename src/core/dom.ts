@@ -20,12 +20,30 @@ export function art(markup: string, className: string, viewBox = '0 0 24 24'): S
   return root;
 }
 
-export function centreArt(picture: SVGSVGElement): void {
+function centredView(picture: SVGSVGElement): string | null {
   const outline = picture.querySelector<SVGGraphicsElement>('.pp-art__cut') ?? picture;
   const view = picture.viewBox.baseVal;
   const box = outline.getBBox();
-  if (box.width === 0 || box.height === 0) return;
-  picture.setAttribute('viewBox', `${(box.x + box.width / 2 - view.width / 2).toFixed(2)} ${(box.y + box.height / 2 - view.height / 2).toFixed(2)} ${view.width} ${view.height}`);
+  if (box.width === 0 || box.height === 0) return null;
+  return `${(box.x + box.width / 2 - view.width / 2).toFixed(2)} ${(box.y + box.height / 2 - view.height / 2).toFixed(2)} ${view.width} ${view.height}`;
+}
+
+const toCentre = new Set<SVGSVGElement>();
+let centring = 0;
+
+export function centreSoon(picture: SVGSVGElement): void {
+  toCentre.add(picture);
+  if (centring !== 0) return;
+  centring = window.requestAnimationFrame(() => {
+    centring = 0;
+    const pictures = [...toCentre].filter((waiting) => waiting.isConnected);
+    toCentre.clear();
+    const views = pictures.map(centredView);
+    pictures.forEach((waiting, index) => {
+      const view = views[index];
+      if (view) waiting.setAttribute('viewBox', view);
+    });
+  });
 }
 
 export function on<K extends keyof HTMLElementEventMap>(target: HTMLElement, type: K, handler: (event: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions | boolean): () => void;

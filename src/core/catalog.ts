@@ -17,10 +17,11 @@ export interface Catalog {
 
 export function createCatalog(preset: Preset): Catalog {
   const byId = new Map<string, ExtensionKind>(preset.kinds.map((kind) => [kind.id, kind]));
+  const LONGEST_LABEL = 200;
   const optionOf = (kind: string, value: string): ExtensionOption | undefined => byId.get(kind)?.options.find((item) => item.value === value);
   const optionByLabel = (kind: string, label: string): ExtensionOption | undefined => {
     const wanted = label.trim().toLowerCase();
-    return byId.get(kind)?.options.find((item) => item.label.toLowerCase() === wanted || item.aliases.includes(wanted));
+    return byId.get(kind)?.options.find((item) => item.label.toLowerCase() === wanted || item.aliases.some((alias) => alias.toLowerCase() === wanted));
   };
   const labelOf = (kind: string, value: string): string => optionOf(kind, value)?.label ?? value;
   return {
@@ -35,8 +36,8 @@ export function createCatalog(preset: Preset): Catalog {
     labelOf,
     shownLabel: (kind, value) => (value === '' ? (byId.get(kind)?.title ?? '') : labelOf(kind, value)),
     valueIn: (markdown, kind) => {
-      const label = new RegExp(`:${escapeForPattern(kind)}\\[([^\\]]*)\\]`).exec(markdown)?.[1];
-      return label === undefined ? null : (optionByLabel(kind, label)?.value ?? null);
+      const label = new RegExp(`:${escapeForPattern(kind)}\\[((?:\\\\.|[^\\]\\\\\\n]){0,${LONGEST_LABEL}})\\]`).exec(markdown)?.[1];
+      return label === undefined ? null : (optionByLabel(kind, label.replace(/\\(.)/g, '$1'))?.value ?? null);
     },
   };
 }

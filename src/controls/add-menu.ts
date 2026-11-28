@@ -15,6 +15,6 @@ export function createAddMenu(catalog: Catalog, kinds: ReadonlyArray<ExtensionKi
     return row;
   });
   const list = el('div', 'pp-add', { role: 'menu', 'aria-label': 'Add an extension' }, rows);
-  list.addEventListener('keydown', (event) => rove(rows, event, 'ArrowUp', 'ArrowDown'));
+  list.addEventListener('keydown', (event) => rove(rows, event, ['ArrowUp'], ['ArrowDown']));
   return { el: list, focus: () => rows[0]?.focus() };
 }

@@ -14,7 +14,7 @@ const SAME = 0.01;
 
 const sidesOf = (value: string): readonly [number, number] => {
   const [across = 1, down = 1] = value.split(':').map(Number);
-  return [across, down];
+  return Number.isFinite(across) && Number.isFinite(down) && across > 0 && down > 0 ? [across, down] : [1, 1];
 };
 
 const ratioOf = (value: string): number => {
@@ -26,7 +26,8 @@ export const framesControl: Control = ({ kind, value, pick }) => {
   const options = [...kind.options].sort((a, b) => ratioOf(a.value) - ratioOf(b.value));
   const logs = options.map((option) => Math.log(ratioOf(option.value)));
   const last = options.length - 1;
-  const chosen = Math.max(0, options.findIndex((option) => option.value === value));
+  const picked = options.findIndex((option) => option.value === value);
+  const chosen = Math.max(0, picked);
 
   const scene = lightScene();
   scene.paint(MORNING);
@@ -41,7 +42,7 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     const shape = el('span', 'pp-frames__shape', { 'aria-hidden': 'true' });
     shape.style.setProperty('--pp-shape-w', `${((SHAPE * across) / Math.max(across, down)).toFixed(1)}px`);
     shape.style.setProperty('--pp-shape-h', `${((SHAPE * down) / Math.max(across, down)).toFixed(1)}px`);
-    const chip = el('button', 'pp-frames__chip', { type: 'button', role: 'radio', 'aria-checked': String(index === chosen), 'aria-label': `${option.label}, ${option.note}`, title: sentenceCase(option.note), 'data-value': option.value }, [
+    const chip = el('button', 'pp-frames__chip', { type: 'button', role: 'radio', 'aria-checked': String(index === picked), 'aria-label': `${option.label}, ${option.note}`, title: sentenceCase(option.note), 'data-value': option.value }, [
       el('span', 'pp-frames__well', undefined, [shape]),
       el('span', 'pp-frames__label', undefined, [option.label]),
     ]);
@@ -66,9 +67,9 @@ export const framesControl: Control = ({ kind, value, pick }) => {
     const below = Math.floor(position);
     const part = position - below;
     const shape = Math.exp((logs[below] ?? 0) * (1 - part) + (logs[Math.min(last, below + 1)] ?? 0) * part);
-    const room = stage.getBoundingClientRect();
-    const roomWide = (room.width || 316) - ROOM * 2;
-    const roomTall = (room.height || 178) - ROOM * 2;
+    const room = getComputedStyle(stage);
+    const roomWide = (parseFloat(room.width) || 316) - ROOM * 2;
+    const roomTall = (parseFloat(room.height) || 178) - ROOM * 2;
     const wide = Math.min(roomWide, roomTall * shape);
     window_.style.setProperty('--pp-window-w', `${wide.toFixed(1)}px`);
     window_.style.setProperty('--pp-window-h', `${(wide / shape).toFixed(1)}px`);

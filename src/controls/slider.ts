@@ -1,6 +1,8 @@
 import { lightScene } from '../art/light.js';
+import { LAST_MOMENT } from '../art/moments.js';
 import { el } from '../core/dom.js';
 import { clamp } from '../core/maths.js';
+import { MOTION } from './motion.js';
 import type { Control } from './types.js';
 import { sentenceCase } from '../core/text.js';
 
@@ -11,6 +13,7 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
   const chosen = kind.options.findIndex((option) => option.value === value);
   const start = chosen === -1 ? Math.min(4, last) : chosen;
   const scene = lightScene();
+  const momentsPerStop = last > 0 ? LAST_MOMENT / last : 0;
   const caption = el('span', 'pp-slider__caption');
   const range = el('input', 'pp-slider__range', { type: 'range', min: 0, max: last, step: 'any', value: start, 'aria-label': kind.title });
   const stops = el('div', 'pp-slider__stops', { 'aria-hidden': 'true' }, kind.options.map(() => el('span', 'pp-slider__stop')));
@@ -24,7 +27,7 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
 
   const show = (next: number): void => {
     position = clamp(next, 0, last);
-    scene.paint(position);
+    scene.paint(position * momentsPerStop);
     const nearest = Math.round(position);
     const option = kind.options[nearest];
     if (option && caption.textContent !== sentenceCase(option.label)) {
@@ -43,10 +46,16 @@ export const sliderControl: Control = ({ kind, value, pick }) => {
 
   const settle = (target: number, close = false): void => {
     window.cancelAnimationFrame(frame);
+    if (!window.matchMedia(MOTION).matches) {
+      show(target);
+      range.value = String(position);
+      commit(target, close);
+      return;
+    }
     const from = position;
     const began = performance.now();
     const step = (now: number): void => {
-      const progress = Math.min(1, (now - began) / SETTLE_MS);
+      const progress = clamp((now - began) / SETTLE_MS, 0, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       show(from + (target - from) * eased);
       range.value = String(position);

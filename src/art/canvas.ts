@@ -16,11 +16,10 @@ export function sheetOf(width: number, height: number, settings?: CanvasRenderin
   return pen ? { canvas, pen } : null;
 }
 
-export function copyOf(master: HTMLCanvasElement, className: string): HTMLCanvasElement {
-  const copy = document.createElement('canvas');
-  copy.width = master.width;
-  copy.height = master.height;
-  copy.getContext('2d')?.drawImage(master, 0, 0);
-  copy.className = className;
-  return copy;
+export function copyOf(master: HTMLCanvasElement, className: string): HTMLCanvasElement | null {
+  const copy = sheetOf(master.width, master.height);
+  if (!copy) return null;
+  copy.pen.drawImage(master, 0, 0);
+  copy.canvas.className = className;
+  return copy.canvas;
 }

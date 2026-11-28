@@ -142,7 +142,7 @@ export function createMatcher(catalog: Catalog): Matcher {
       const wanted = tail.toLowerCase();
       const strong = extensions.some((extension) => {
         const label = extension.option.label.toLowerCase();
-        if (label === wanted || extension.option.aliases.includes(wanted)) return true;
+        if (label === wanted || extension.option.aliases.some((alias) => alias.toLowerCase() === wanted)) return true;
         if (extension.completion.length === 0) return false;
         if (!(label.startsWith(wanted) ? wanted.length >= STRONG_LABEL_LENGTH : wanted.length >= STRONG_ALIAS_LENGTH)) return false;
         return !singleWord || agreesWithWord(label, wanted);

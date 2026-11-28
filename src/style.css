@@ -341,5 +341,9 @@
 
 @media (prefers-reduced-motion:reduce){
   .pp-badge,.pp-popover,.pp-suggest{animation:none}
+  .pp-popover[data-state="closed"]{animation:none;opacity:0}
   .pp-badge__sticker,.pp-art,.pp-menu__icon,.pp-tiles__picture,.pp-polaroids__photo,.pp-postcards__art,.pp-postcards__cloud,.pp-postcards__picture,.pp-picture__art{transition:none}
+  .pp-plus .pp-glyph,.pp-add__sticker,.pp-tiles__picture .pp-picture__art,.pp-wardrobe__face,.pp-wardrobe__wheel,.pp-wardrobe__art,.pp-slider__range::-webkit-slider-thumb{transition:none}
+  .pp-plus{transition:background-color .2s ease,color .2s ease}
+  .pp-frames__shape{transition:background-color .15s ease}
 }

@@ -12,7 +12,7 @@ export interface MenuItem {
   readonly icon?: SVGElement;
 }
 
-export function createMenu(items: ReadonlyArray<MenuItem>, value: string, pick: (value: string) => void): ControlView {
+export function createMenu(label: string, items: ReadonlyArray<MenuItem>, value: string, pick: (value: string) => void): ControlView {
   const rows = items.map((item) => {
     const selected = item.value === value;
     const row = el('button', 'pp-menu__item', { type: 'button', role: 'menuitemradio', 'aria-checked': String(selected) }, [
@@ -23,13 +23,14 @@ export function createMenu(items: ReadonlyArray<MenuItem>, value: string, pick: 
     row.addEventListener('click', () => pick(item.value));
     return row;
   });
-  const list = el('div', 'pp-menu', { role: 'menu' }, rows);
-  list.addEventListener('keydown', (event) => rove(rows, event, 'ArrowUp', 'ArrowDown'));
+  const list = el('div', 'pp-menu', { role: 'menu', 'aria-label': label }, rows);
+  list.addEventListener('keydown', (event) => rove(rows, event, ['ArrowUp'], ['ArrowDown']));
   return { el: list, focus: () => focusChecked(rows) };
 }
 
 export const menuControl: Control = ({ catalog, kind, value, pick }) =>
   createMenu(
+    kind.title,
     kind.options.map((option) => ({ value: option.value, label: sentenceCase(option.label), note: option.note, icon: badgeSticker(catalog, kind.id, option.value, null) })),
     value,
     pick,

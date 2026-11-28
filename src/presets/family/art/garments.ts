@@ -2,6 +2,7 @@ import { copyOf } from '../../../art/canvas.js';
 import { dieCut } from '../../../art/stickers.js';
 import { grainedArt } from '../../../art/textured.js';
 import { art } from '../../../core/dom.js';
+import { owned } from '../../../core/tables.js';
 import type { Garment } from '../../../types.js';
 import { DAD } from './wardrobe/dad.js';
 import { KAI } from './wardrobe/kai.js';
@@ -10,7 +11,7 @@ import { TYSON } from './wardrobe/tyson.js';
 
 const DRAWINGS: Readonly<Record<string, Readonly<Record<string, string>>>> = { kai: KAI, tyson: TYSON, mum: MUM, dad: DAD };
 
-const drawn = (item: Garment): string => DRAWINGS[item.wearer]?.[item.id] ?? '';
+const drawn = (item: Garment): string => owned(owned(DRAWINGS, item.wearer) ?? {}, item.id) ?? '';
 
 export function garmentArt(item: Garment, className: string): SVGSVGElement {
   return art(drawn(item), className, '0 0 60 60');
@@ -32,6 +33,7 @@ export async function garmentTextured(item: Garment, size: number, className: st
   const master = await made;
   if (!master) return null;
   const copy = copyOf(master, className);
+  if (!copy) return null;
   copy.setAttribute('aria-hidden', 'true');
   return copy;
 }

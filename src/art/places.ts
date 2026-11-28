@@ -1,5 +1,6 @@
 import { copyOf, sharpnessNow, sheetOf } from './canvas.js';
 import { fading, grainSheet, patchy, toneOf } from './grains.js';
+import { owned } from '../core/tables.js';
 import { layersOf, placed, type Layers, type Matrix } from './ink.js';
 import { lightAt, mix, PAPER, type Moment } from './moments.js';
 import type { Masks } from './paint.js';
@@ -131,20 +132,21 @@ function picture(layers: Layers, place: Place, sharpness: number): HTMLCanvasEle
   return el;
 }
 
-const pictures = new WeakMap<Masks, Map<string, HTMLCanvasElement | null>>();
+const pictures = new WeakMap<Masks, Map<string, HTMLCanvasElement>>();
 
 export function placePainter(masks: Masks, className: string): PlacePainter | null {
   const layers = layersOf(masks);
   if (!layers) return null;
-  const made = pictures.get(masks) ?? new Map<string, HTMLCanvasElement | null>();
+  const made = pictures.get(masks) ?? new Map<string, HTMLCanvasElement>();
   pictures.set(masks, made);
   return (value) => {
-    const place = PLACES[value];
+    const place = owned(PLACES, value);
     if (!place) return null;
     const sharpness = sharpnessNow();
     const key = `${value}/${sharpness}`;
-    if (!made.has(key)) made.set(key, picture(layers, place, sharpness));
-    const master = made.get(key);
-    return master ? copyOf(master, className) : null;
+    const master = made.get(key) ?? picture(layers, place, sharpness);
+    if (!master) return null;
+    made.set(key, master);
+    return copyOf(master, className);
   };
 }

@@ -1,7 +1,7 @@
 import { glyph } from '../art/stickers.js';
 import { badgeSticker } from './art.js';
 import type { Catalog } from './catalog.js';
-import { centreArt, el } from './dom.js';
+import { centreSoon, el } from './dom.js';
 
 export function badgeParts(): { readonly sticker: HTMLSpanElement; readonly label: HTMLSpanElement; readonly more: SVGSVGElement } {
   return { sticker: el('span', 'pp-badge__sticker'), label: el('span', 'pp-badge__label'), more: glyph('chevron', 'pp-glyph pp-badge__more') };
@@ -9,9 +9,7 @@ export function badgeParts(): { readonly sticker: HTMLSpanElement; readonly labe
 
 export function showSticker(holder: Element, picture: SVGSVGElement): void {
   holder.replaceChildren(picture);
-  window.requestAnimationFrame(() => {
-    if (picture.isConnected) centreArt(picture);
-  });
+  centreSoon(picture);
 }
 
 export function paintBadge(catalog: Catalog, badge: HTMLElement, kind: string, value: string, owner: string | null): void {

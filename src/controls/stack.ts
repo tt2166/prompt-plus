@@ -1,10 +1,12 @@
 import { paintedPlaces } from '../art/snapshots.js';
 import { el } from '../core/dom.js';
+import { clamp } from '../core/maths.js';
 import { sentenceCase } from '../core/text.js';
 import { focusChecked, radioGroup } from './radio.js';
 import type { Control } from './types.js';
 
 const PLACES: ReadonlyArray<string> = ['house', 'front-yard', 'driveway', 'house'];
+const MOST_PHOTOS = 9;
 const PHOTOS: ReadonlyArray<readonly [string, string]> = [
   ['#9ec9f5', '#8fcf8a'],
   ['#f7b7a3', '#e8a03c'],
@@ -14,7 +16,7 @@ const PHOTOS: ReadonlyArray<readonly [string, string]> = [
 
 export const stackControl: Control = ({ kind, value, pick }) => {
   const options = kind.options.map((option) => {
-    const count = Number(option.value) || 1;
+    const count = clamp(Math.floor(Number(option.value)) || 1, 1, MOST_PHOTOS);
     const photos = Array.from({ length: count }, (_, index) => {
       const [sky, ground] = PHOTOS[index % PHOTOS.length] ?? ['#9ec9f5', '#8fcf8a'];
       const photo = el('span', 'pp-stack__photo', { 'aria-hidden': 'true' }, [el('span', 'pp-stack__picture', { 'data-order': index })]);

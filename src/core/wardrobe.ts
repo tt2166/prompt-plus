@@ -18,6 +18,8 @@ export interface WardrobeConfig {
 const HEAD_TO_TOE: ReadonlyArray<Slot> = ['head', 'top', 'bottom', 'feet'];
 const LISTED: ReadonlyArray<Slot> = ['top', 'bottom', 'feet', 'head'];
 
+const LONGEST_MIX = 400;
+
 function listed(names: ReadonlyArray<string>): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1] ?? ''}`;
 }
@@ -56,15 +58,17 @@ export function createWardrobe(config: WardrobeConfig): Wardrobe {
     },
     piecesOf: (value, wearer) => {
       if (config.sets.includes(value)) return setPieces(value, wearer);
+      if (value.length > LONGEST_MIX) return null;
       const bySlot = new Map<Slot, Garment>();
-      for (const name of value.split(/,\s*|\s+and\s+/)) {
-        const item = worn(name.trim().toLowerCase(), wearer);
+      for (const name of value.trim().replace(/\s+/g, ' ').split(/, ?| and /)) {
+        const item = worn(name.toLowerCase(), wearer);
         if (item) bySlot.set(item.slot, item);
       }
-      const [head, top, feet] = [bySlot.get('head'), bySlot.get('top'), bySlot.get('feet')];
-      if (!head || !top || !feet) return null;
-      const bottom = top.onePiece ? null : bySlot.get('bottom')?.id;
-      return bottom === undefined ? null : { head: head.id, top: top.id, bottom, feet: feet.id };
+      const missing = (slot: Slot): boolean => !bySlot.has(slot) && rackOf(wearer, slot).length > 0;
+      if (missing('head') || missing('top') || missing('feet')) return null;
+      const top = bySlot.get('top');
+      if (!top?.onePiece && missing('bottom')) return null;
+      return { head: bySlot.get('head')?.id ?? '', top: top?.id ?? '', bottom: top?.onePiece ? null : (bySlot.get('bottom')?.id ?? null), feet: bySlot.get('feet')?.id ?? '' };
     },
     valueOf: (pieces, wearer) => setOf(pieces, wearer) ?? listed(namesOf(pieces)),
     handedOn: (pieces, from, to) => setPieces(setOf(pieces, from) ?? firstSet, to),

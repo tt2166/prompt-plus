@@ -33,6 +33,8 @@ export interface PromptBox {
 }
 
 const WARM_AFTER_MS = 500;
+
+const isBlank = (markdown: string): boolean => markdown.replace(/<br \/>|&#x20;/g, '').trim().length === 0;
 const SCENE_CONTROLS: ReadonlySet<string> = new Set(['slider', 'frames']);
 
 function available(catalog: Catalog, markdown: string): ReadonlyArray<ExtensionKind> {
@@ -61,12 +63,12 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
   host.append(card);
 
   const showPrompt = (markdown: string): void => {
-    generate.disabled = markdown.trim().length === 0;
+    generate.disabled = isBlank(markdown);
   };
 
   const submit = (): void => {
     const markdown = engine?.markdown() ?? '';
-    if (markdown.trim().length === 0) return;
+    if (isBlank(markdown)) return;
     options.onSubmit?.(markdown);
   };
 
@@ -138,8 +140,12 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
     ready,
     value: () => engine?.markdown() ?? pending ?? options.value ?? options.preset.prompt ?? '',
     setValue: (markdown) => {
-      if (engine) engine.setMarkdown(markdown);
-      else pending = markdown;
+      if (!engine) {
+        pending = markdown;
+        return;
+      }
+      engine.setMarkdown(markdown);
+      showPrompt(engine.markdown());
     },
     focus: () => engine?.focus(),
     addExtension: (kind) => engine?.add(kind),

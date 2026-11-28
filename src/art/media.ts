@@ -1,4 +1,5 @@
 import { el } from '../core/dom.js';
+import { owned } from '../core/tables.js';
 import { raggedEdge } from './ragged.js';
 import feltTipMarker from './media/felt-tip-marker.webp';
 import flatVector from './media/flat-vector.webp';
@@ -19,7 +20,7 @@ const PICTURES: Readonly<Record<string, string>> = {
 const THUMBNAIL_SIZE = 64;
 
 export function mediumPreview(value: string): HTMLElement {
-  const source = PICTURES[value];
+  const source = owned(PICTURES, value);
   const picture = el('span', 'pp-picture', undefined, source ? [el('img', 'pp-picture__art', { src: source, alt: '', decoding: 'async', draggable: 'false' })] : []);
   raggedEdge(picture, THUMBNAIL_SIZE);
   return picture;

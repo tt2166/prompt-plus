@@ -1,4 +1,5 @@
 import { art } from '../core/dom.js';
+import { owned } from '../core/tables.js';
 
 export const dieCut = (shapes: string): string => `<g class="pp-art__cut">${shapes.replace(/ class="[^"]*"/g, '')}</g><g>${shapes}</g>`;
 
@@ -31,7 +32,7 @@ const KIND_SHAPES: Readonly<Record<string, string>> = {
 export const sticker = (shapes: string, className = 'pp-art'): SVGSVGElement => art(dieCut(shapes), className, '-3 -3 30 30');
 
 export function kindSticker(kind: string): SVGSVGElement {
-  return sticker(KIND_SHAPES[kind] ?? KIND_SHAPES['intent'] ?? '');
+  return sticker(owned(KIND_SHAPES, kind) ?? KIND_SHAPES['intent'] ?? '');
 }
 
 export const GLYPHS = {

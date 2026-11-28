@@ -5,7 +5,7 @@ import { clamp } from '../core/maths.js';
 import { sentenceCase } from '../core/text.js';
 import { menuControl } from './menu.js';
 import { MOTION, sprung } from './motion.js';
-import { radioGroup } from './radio.js';
+import { radioGroup, tabStop } from './radio.js';
 import type { Control, ControlContext, ControlView } from './types.js';
 
 interface Wheel {
@@ -30,6 +30,8 @@ const STALE_MS = 60;
 const WHEEL_IDLE_MS = 120;
 const SPRING = { stiffness: 240, damping: 24, step: 1 / 240, longest: 0.064, near: 0.3, still: 5 } as const;
 const STRETCH = 0.55;
+
+let wheelsMade = 0;
 
 const rubber = (over: number, size: number): number => (1 - 1 / ((over * STRETCH) / size + 1)) * size;
 
@@ -78,12 +80,17 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
     const set = setOf(wearing, who);
     chips.forEach((chip, index) => chip.setAttribute('aria-checked', String(wardrobe.sets[index] === set)));
     people.forEach((person) => person.setAttribute('aria-checked', String(person.dataset['value'] === who)));
+    tabStop(chips);
+    tabStop(people);
     for (const wheel of wheels) {
-      const off = wearing[wheel.slot] === null;
+      const off = wearing[wheel.slot] === null || wheel.rack.length === 0;
       wheel.el.toggleAttribute('data-off', off);
       wheel.el.setAttribute('aria-hidden', String(off));
       wheel.el.tabIndex = off ? -1 : 0;
       wheel.items.forEach((item, index) => item.setAttribute('aria-selected', String(wheel.rack[index]?.id === wearing[wheel.slot])));
+      const worn = wheel.items.find((item) => item.getAttribute('aria-selected') === 'true');
+      if (worn) wheel.el.setAttribute('aria-activedescendant', worn.id);
+      else wheel.el.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -274,7 +281,9 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
 
   function wheelFor(slot: Slot): Wheel {
     const rack = rackOf(who, slot);
-    const items = rack.map((garment) => el('button', 'pp-wardrobe__item', { type: 'button', role: 'option', tabindex: -1, 'aria-label': sentenceCase(garment.name), title: sentenceCase(garment.name) }, [wardrobe.garmentArt(garment, 'pp-wardrobe__art')]));
+    wheelsMade += 1;
+    const wheelId = `pp-wheel-${wheelsMade}`;
+    const items = rack.map((garment, index) => el('button', 'pp-wardrobe__item', { type: 'button', role: 'option', id: `${wheelId}-${index}`, tabindex: -1, 'aria-label': sentenceCase(garment.name), title: sentenceCase(garment.name) }, [wardrobe.garmentArt(garment, 'pp-wardrobe__art')]));
     rack.forEach((garment, index) => {
       void wardrobe.garmentTextured?.(garment, SLOT_SIZES[slot], 'pp-wardrobe__art').then((textured) => {
         if (textured) items[index]?.replaceChildren(textured);
@@ -291,6 +300,9 @@ function dressingRoom({ catalog, kind, value, pick, owner, setOwner }: ControlCo
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         choose(wheel, (wheel.target ?? at) + (event.key === 'ArrowRight' ? 1 : -1));
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        choose(wheel, event.key === 'Home' ? 0 : rack.length - 1);
       } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
         const open = wheels.filter((other) => wearing[other.slot] !== null);

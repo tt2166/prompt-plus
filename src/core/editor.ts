@@ -1,11 +1,11 @@
-import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, rootCtx } from '@milkdown/kit/core';
+import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx, rootCtx } from '@milkdown/kit/core';
 import { history } from '@milkdown/kit/plugin/history';
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener';
-import { commonmark } from '@milkdown/kit/preset/commonmark';
+import { commonmark, imageSchema } from '@milkdown/kit/preset/commonmark';
 import { InputRule, undoInputRule } from '@milkdown/kit/prose/inputrules';
 import { keymap } from '@milkdown/kit/prose/keymap';
 import type { Node as ProseNode } from '@milkdown/kit/prose/model';
-import { NodeSelection, Plugin, Selection, TextSelection } from '@milkdown/kit/prose/state';
+import { NodeSelection, Plugin, Selection, TextSelection, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { $inputRule, $node, $prose, $remark, $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
@@ -76,11 +76,49 @@ function findExtension(doc: ProseNode, matches: (node: ProseNode, pos: number) =
   return found;
 }
 
-const plainText = (markdown: string): string => markdown.replace(/:[a-z]+\[([^\]]*)\](\{[^}]*\})?/g, '$1').replace(/[#*_>`\\]/g, ' ');
+const LONGEST_LABEL = 200;
+const DEEPEST_NESTING = 12;
+const NESTING_BLOCKS: ReadonlySet<string> = new Set(['blockquote', 'list']);
+const DIRECTIVE_IN_TEXT = new RegExp(`:[a-z]+\\[([^\\]\\n]{0,${LONGEST_LABEL}})\\](\\{[^}\\n]{0,${LONGEST_LABEL}}\\})?`, 'g');
+
+const MARKER_RUN = new RegExp(`^[ \\t]*(?:(?:>|[-*+](?=[ \\t])|\\d{1,9}[.)](?=[ \\t]))[ \\t]*){${DEEPEST_NESTING + 1},}`, 'gm');
+
+const withoutMarkerRuns = (markdown: string): string => markdown.replace(MARKER_RUN, '');
+const endsInSpaceWithNoMarks = (text: string): boolean => /\s$/.test(text) && !/[*_\\]/.test(text);
+
+const plainText = (markdown: string): string => markdown.replace(DIRECTIVE_IN_TEXT, '$1').replace(/[#*_>`\\]/g, ' ');
 
 function textOf(node: MarkdownNode): string {
-  if (typeof node.value === 'string') return node.value;
-  return (node.children ?? []).map(textOf).join('');
+  let text = '';
+  const pending: MarkdownNode[] = [node];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (!next) break;
+    if (typeof next.value === 'string') text += next.value;
+    else for (const child of [...(next.children ?? [])].reverse()) pending.push(child);
+  }
+  return text;
+}
+
+function flattenDeepNesting(tree: MarkdownNode): void {
+  const pending: Array<{ readonly node: MarkdownNode; readonly depth: number }> = [{ node: tree, depth: 0 }];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (!next) break;
+    for (const child of next.node.children ?? []) {
+      const depth = NESTING_BLOCKS.has(child.type) ? next.depth + 1 : next.depth;
+      if (depth > DEEPEST_NESTING) {
+        const value = textOf(child);
+        child.type = 'paragraph';
+        child.children = [{ type: 'text', value }];
+      } else pending.push({ node: child, depth });
+    }
+  }
+}
+
+function knownOwner(catalog: Catalog, follows: string | undefined, owner: string): string {
+  if (!follows || owner === '') return '';
+  return (catalog.optionOf(follows, owner) ?? catalog.optionByLabel(follows, owner))?.value ?? '';
 }
 
 function keepUnknownDirectivesAsText(node: MarkdownNode, catalog: Catalog): void {
@@ -103,8 +141,16 @@ function keepUnknownDirectivesAsText(node: MarkdownNode, catalog: Catalog): void
 const directiveSyntax = $remark('ppDirective', () => directive);
 
 function plainUnknownDirectives(catalog: Catalog) {
-  return $remark('ppPlainDirectives', () => () => (tree: MarkdownNode) => keepUnknownDirectivesAsText(tree, catalog));
+  return $remark('ppPlainDirectives', () => () => (tree: MarkdownNode) => {
+    flattenDeepNesting(tree);
+    keepUnknownDirectivesAsText(tree, catalog);
+  });
 }
+
+const imageAsText = imageSchema.extendSchema((before) => (ctx) => ({
+  ...before(ctx),
+  toDOM: (node) => ['span', { class: 'pp-image' }, `![${String(node.attrs.alt)}](${String(node.attrs.src)})`],
+}));
 
 function extensionNodeFor(catalog: Catalog) {
   return $node(NODE_NAME, () => ({
@@ -117,7 +163,11 @@ function extensionNodeFor(catalog: Catalog) {
     parseDOM: [
       {
         tag: 'span[data-pp-kind]',
-        getAttrs: (dom) => (dom instanceof HTMLElement ? { kind: dom.dataset.ppKind ?? '', value: dom.dataset.ppValue ?? '', owner: dom.dataset.ppOwner ?? '' } : false),
+        getAttrs: (dom) => {
+          const kind = dom instanceof HTMLElement ? (dom.dataset.ppKind ?? '') : '';
+          if (!(dom instanceof HTMLElement) || !catalog.isKind(kind)) return false;
+          return { kind, value: dom.dataset.ppValue ?? '', owner: knownOwner(catalog, catalog.kindOf(kind)?.follows, dom.dataset.ppOwner ?? '') };
+        },
       },
     ],
     toDOM: (node) => ['span', { 'data-pp-kind': String(node.attrs.kind), 'data-pp-value': String(node.attrs.value), 'data-pp-owner': String(node.attrs.owner) }, catalog.labelOf(String(node.attrs.kind), String(node.attrs.value))],
@@ -127,7 +177,7 @@ function extensionNodeFor(catalog: Catalog) {
         const kind = String(node.name);
         const label = textOf(node as MarkdownNode);
         const follows = catalog.kindOf(kind)?.follows;
-        state.addNode(type, { kind, value: catalog.optionByLabel(kind, label)?.value ?? label, owner: follows ? String((node as MarkdownNode).attributes?.[follows] ?? '') : '' });
+        state.addNode(type, { kind, value: catalog.optionByLabel(kind, label)?.value ?? label, owner: knownOwner(catalog, follows, follows ? String((node as MarkdownNode).attributes?.[follows] ?? '') : '') });
       },
     },
     toMarkdown: {
@@ -203,7 +253,7 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
     layer.close();
     view.focus();
   });
-  dom.dataset.state = 'open';
+  const focusedBefore = document.activeElement;
   layer.open(dom, control.el, {
     label: kind.title,
     control: kind.control,
@@ -212,8 +262,11 @@ function openControl(catalog: Catalog, view: EditorView, layer: PopoverLayer, po
       delete dom.dataset.state;
     },
   });
+  dom.dataset.state = 'open';
   control.focus();
-  if (layer.quiet && document.activeElement instanceof HTMLElement && layer.el.contains(document.activeElement)) document.activeElement.blur();
+  if (!layer.quiet || !(document.activeElement instanceof HTMLElement) || !layer.el.contains(document.activeElement)) return;
+  document.activeElement.blur();
+  if (focusedBefore instanceof HTMLElement && focusedBefore !== view.dom && focusedBefore.isConnected) focusedBefore.focus({ preventScroll: true });
 }
 
 function removeExtension(view: EditorView, pos: number): void {
@@ -295,6 +348,7 @@ function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
         const found = grammar.matcher.phraseFor(match[2] ?? '');
         if (!found || takenKinds(state.doc, grammar.catalog.single).has(found.kind.id)) return null;
         const from = start + (match[1] ?? '').length;
+        if (from > end) return null;
         const node = extensionNode.type(ctx).create({ kind: found.kind.id, value: found.option.value });
         return state.tr.replaceWith(from, end, node).insertText(match[3] ?? '');
       }),
@@ -302,7 +356,7 @@ function convertRule(grammar: Grammar, extensionNode: ExtensionNode) {
 }
 
 function ownerStickers(catalog: Catalog) {
-  const followers = catalog.kinds.filter((kind) => kind.follows !== undefined).map((kind) => `.pp-badge[data-kind="${kind.id}"]`).join(',');
+  const followers = catalog.kinds.filter((kind) => kind.follows !== undefined).map((kind) => `.pp-badge[data-kind="${CSS.escape(kind.id)}"]`).join(',');
   return $prose(
     () =>
       new Plugin({
@@ -341,10 +395,18 @@ const sentenceStarts = $prose(
       props: {
         decorations(state) {
           const marks: Decoration[] = [];
-          state.doc.descendants((node, pos, parent) => {
-            if (!isExtension(node)) return true;
-            const start = pos - state.doc.resolve(pos).parentOffset;
-            if (parent && startsSentence(state.doc.textBetween(start, pos, ' ', BADGE_BOUNDARY))) marks.push(Decoration.node(pos, pos + node.nodeSize, { 'data-sentence-start': 'true' }));
+          state.doc.descendants((block, blockPos) => {
+            if (!block.isTextblock) return true;
+            let sinceLastLeaf = '';
+            block.forEach((child, offset) => {
+              if (child.isText) {
+                sinceLastLeaf += child.text ?? '';
+                return;
+              }
+              const pos = blockPos + 1 + offset;
+              if (isExtension(child) && startsSentence(sinceLastLeaf)) marks.push(Decoration.node(pos, pos + child.nodeSize, { 'data-sentence-start': 'true' }));
+              sinceLastLeaf = BADGE_BOUNDARY;
+            });
             return false;
           });
           return DecorationSet.create(state.doc, marks);
@@ -353,27 +415,31 @@ const sentenceStarts = $prose(
     }),
 );
 
+function withoutRepeats(catalog: Catalog, state: EditorState): Transaction | null {
+  const seen = new Set<string>();
+  const extras: Array<{ readonly pos: number; readonly size: number; readonly text: string }> = [];
+  state.doc.descendants((node, pos) => {
+    if (!isExtension(node)) return true;
+    const kind = String(node.attrs.kind);
+    if (!catalog.single.has(kind)) return false;
+    if (seen.has(kind)) extras.push({ pos, size: node.nodeSize, text: catalog.labelOf(kind, String(node.attrs.value)).toLowerCase() });
+    seen.add(kind);
+    return false;
+  });
+  if (extras.length === 0) return null;
+  const transaction = state.tr;
+  for (const extra of extras.reverse()) {
+    if (extra.text === '') transaction.delete(extra.pos, extra.pos + extra.size);
+    else transaction.replaceWith(extra.pos, extra.pos + extra.size, state.schema.text(extra.text));
+  }
+  return transaction;
+}
+
 function onePerKind(catalog: Catalog) {
   return $prose(
     () =>
       new Plugin({
-        appendTransaction: (transactions, _old, state) => {
-          if (!transactions.some((transaction) => transaction.docChanged)) return null;
-          const seen = new Set<string>();
-          const extras: Array<{ readonly pos: number; readonly size: number; readonly text: string }> = [];
-          state.doc.descendants((node, pos) => {
-            if (!isExtension(node)) return true;
-            const kind = String(node.attrs.kind);
-            if (!catalog.single.has(kind)) return false;
-            if (seen.has(kind)) extras.push({ pos, size: node.nodeSize, text: catalog.labelOf(kind, String(node.attrs.value)).toLowerCase() });
-            seen.add(kind);
-            return false;
-          });
-          if (extras.length === 0) return null;
-          const transaction = state.tr;
-          for (const extra of extras.reverse()) transaction.replaceWith(extra.pos, extra.pos + extra.size, state.schema.text(extra.text));
-          return transaction;
-        },
+        appendTransaction: (transactions, _old, state) => (transactions.some((transaction) => transaction.docChanged) ? withoutRepeats(catalog, state) : null),
       }),
   );
 }
@@ -397,10 +463,17 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
   const { catalog } = grammar;
   const completer = new Completer({ labels: catalog.kinds.flatMap((kind) => kind.options.map((option) => option.label)), corpus: options.corpus });
   const extensionNode = extensionNodeFor(catalog);
-  const editor = await Editor.make()
+  const made = Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, options.host);
-      ctx.set(defaultValueCtx, options.markdown);
+      ctx.set(defaultValueCtx, withoutMarkerRuns(options.markdown));
+      ctx.update(remarkStringifyOptionsCtx, (previous) => ({
+        ...previous,
+        handlers: {
+          ...previous.handlers,
+          text: (node: { readonly value: string }, _parent: unknown, state: { safe(value: string, info: object): string }, info: object) => (endsInSpaceWithNoMarks(node.value) ? node.value : state.safe(node.value, { ...info, encode: [] })),
+        },
+      }));
       ctx.update(editorViewOptionsCtx, (previous) => ({
         ...previous,
         attributes: { class: 'pp-prose', spellcheck: 'false', autocorrect: 'off', autocomplete: 'off', writingsuggestions: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': options.label },
@@ -411,6 +484,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       });
     })
     .use(commonmark)
+    .use(imageAsText)
     .use(history)
     .use(listener)
     .use(directiveSyntax)
@@ -425,9 +499,24 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
     .use(ownerStickers(catalog))
     .use($prose((ctx) => predictPlugin(grammar, layer, extensionNode.type(ctx), completer)))
     .create();
+  const editor = await made.catch((error: unknown) => {
+    completer.destroy();
+    throw error;
+  });
 
   const viewOf = (): EditorView => editor.action((ctx) => ctx.get(editorViewCtx));
   const extensionAt = (kindId: string, nth = 0): number | null => findExtension(viewOf().state.doc, (node) => String(node.attrs.kind) === kindId, nth);
+  const dropRepeats = (): void => {
+    const view = viewOf();
+    const fixed = withoutRepeats(catalog, view.state);
+    if (fixed) view.dispatch(fixed.setMeta('addToHistory', false));
+  };
+  const load = (markdown: string): void => {
+    layer.close();
+    editor.action(replaceAll(withoutMarkerRuns(markdown), true));
+    dropRepeats();
+  };
+  dropRepeats();
 
   layer.focusHost = () => viewOf().focus();
 
@@ -449,7 +538,8 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
       }
       const { doc, selection } = view.state;
       const end = doc.lastChild?.isTextblock ? doc.content.size - 1 : doc.content.size;
-      const at = kind.role === 'intent' ? 1 : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from;
+      const wanted = doc.resolve(kind.role === 'intent' ? 1 : !touched ? end : selection instanceof NodeSelection ? selection.to : selection.from);
+      const at = wanted.parent.type.spec.code ? wanted.after() : wanted.parent.inlineContent ? wanted.pos : Selection.near(wanted, kind.role === 'intent' ? 1 : -1).from;
       const before = charBefore(doc, at);
       const after = charAfter(doc, at);
       const spaceBefore = before !== '' && before !== ' ';
@@ -462,27 +552,30 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
         ...(spaceAfter ? [view.state.schema.text(' ')] : []),
       ];
       transaction.insert(at, pieces);
-      const nodePos = at + (spaceBefore ? 1 : 0);
+      const nodePos = findExtension(transaction.doc, (node, pos) => pos >= at && String(node.attrs.kind) === kindId && node.attrs.value === '');
+      if (nodePos === null) return;
       transaction.setSelection(TextSelection.create(transaction.doc, nodePos + 1 + (spaceAfter ? 1 : 0)));
       view.dispatch(transaction.scrollIntoView());
-      view.focus();
+      if (!layer.quiet) view.focus();
       openControl(catalog, view, layer, nodePos);
     });
 
   const automation: Automation = {
     load: (markdown) => {
-      editor.action(replaceAll(markdown, true));
+      load(markdown);
       const view = viewOf();
       view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
     },
     type: (text) => {
       const view = viewOf();
-      const end = Selection.atEnd(view.state.doc);
-      if (!view.state.selection.eq(end)) view.dispatch(view.state.tr.setSelection(end));
-      const { from, to } = view.state.selection;
-      const typed = (): ReturnType<typeof view.state.tr.insertText> => view.state.tr.insertText(text, from, to);
-      const handled = view.someProp('handleTextInput', (handle) => handle(view, from, to, text, typed));
-      if (!handled) view.dispatch(typed());
+      for (const letter of text) {
+        const end = Selection.atEnd(view.state.doc);
+        if (!view.state.selection.eq(end)) view.dispatch(view.state.tr.setSelection(end));
+        const { from, to } = view.state.selection;
+        const typed = (): Transaction => view.state.tr.insertText(letter, from, to);
+        const handled = view.someProp('handleTextInput', (handle) => handle(view, from, to, letter, typed));
+        if (!handled) view.dispatch(typed());
+      }
     },
     accept: () => editor.action((ctx) => acceptSuggestion(ctx.get(editorViewCtx), extensionNode.type(ctx), grammar)),
     open: (kindId, nth = 0) => {
@@ -503,7 +596,7 @@ export async function createEngine(options: EngineOptions): Promise<PromptEngine
   return {
     automation,
     markdown: () => editor.action(getMarkdown()),
-    setMarkdown: (markdown) => editor.action(replaceAll(markdown, true)),
+    setMarkdown: load,
     focus: () => viewOf().focus(),
     add,
     destroy: () => {
