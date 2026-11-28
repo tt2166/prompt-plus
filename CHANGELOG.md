@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+**Sentence capitals.** When you finish a word that starts a sentence (at the start of a paragraph, or after `.`, `?` or `!`), with a space or punctuation, its first letter becomes a capital. A lone `i`, and `i'm`, `i'll` and so on, becomes `I`. **Backspace** right after puts your lower case back, and that word is not corrected again. Words in code, links and file names (`example.com`), words after abbreviations (`e.g.`), and words that already have a capital (`iPhone`) are left alone. Before, the capital came only from a suggestion taken with **Tab**.
+
 **Words become prompt extensions only when you say so.** This changes how the box behaves.
 
 - A known word or phrase no longer turns into a badge when you type a space or punctuation after it. The box marks it with a dashed outline and a **tab** key cap; **Tab** or a click on the suggestion makes the badge. If you keep typing, it stays plain text.

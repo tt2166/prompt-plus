@@ -7,7 +7,7 @@ import { badgeSticker, kindIcon } from './art.js';
 import type { Catalog } from './catalog.js';
 import { el, on } from './dom.js';
 import { clamp } from './maths.js';
-import { BADGE_BOUNDARY, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
+import { BADGE_BOUNDARY, insideCode, isSentenceStart, WORD_END, type ExtensionSuggestion, type Matcher, type Suggestion, type WordEngine } from './search.js';
 import type { PopoverLayer } from './popover-layer.js';
 import { sentenceCase } from './text.js';
 
@@ -20,7 +20,7 @@ interface PredictState {
   readonly justTaken: boolean;
 }
 
-type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; readonly index: number } | { readonly type: 'taken' };
+type PredictMeta = { readonly type: 'dismiss' } | { readonly type: 'move'; readonly index: number } | { readonly type: 'taken'; readonly casing?: boolean };
 
 const LOOK_BEHIND = 60;
 const LIST_GAP = 10;
@@ -89,6 +89,30 @@ function read(state: EditorState, words: WordEngine, grammar: Grammar): PredictS
   return items.length === 0 ? IDLE : { ...IDLE, items, cursor: at.cursor };
 }
 
+interface Casing {
+  readonly from: number;
+  readonly to: number;
+  readonly text: string;
+}
+
+const LAST_WORD = /[A-Za-z][A-Za-z']*$/;
+const LONE_I = /^i(?:'[a-z]+)?$/;
+
+function casingBefore(state: EditorState, at: number): Casing | null {
+  const $at = state.doc.resolve(at);
+  const parent = $at.parent;
+  if (!parent.isTextblock || parent.type.spec.code || $at.marks().some((mark) => mark.type.spec.code)) return null;
+  const offset = $at.parentOffset;
+  const before = parent.textBetween(Math.max(0, offset - LOOK_BEHIND), offset, undefined, BADGE_BOUNDARY);
+  const word = LAST_WORD.exec(before)?.[0];
+  if (!word || word !== word.toLowerCase() || insideCode(before)) return null;
+  const start = at - word.length;
+  if (LONE_I.test(word)) return { from: start, to: start + 1, text: 'I' };
+  const segment = before.slice(before.lastIndexOf(BADGE_BOUNDARY) + 1);
+  const lead = segment.slice(0, segment.length - word.length);
+  return isSentenceStart(lead, segment.length === offset) ? { from: start, to: start + 1, text: word.charAt(0).toUpperCase() } : null;
+}
+
 const isActive = (state: PredictState): boolean => state.items.length > 0 && !state.dismissed;
 
 function accept(view: EditorView, suggestion: Suggestion, cursor: number, extensionType: NodeType, chooseKind: ChooseKind, wholePhrase = true, focus = true): void {
@@ -145,15 +169,24 @@ function row(suggestion: ExtensionSuggestion, index: number, catalog: Catalog): 
 }
 
 export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionType: NodeType, words: WordEngine, chooseKind: ChooseKind): Plugin<PredictState> {
+  let lastCasing: number | null = null;
+  let declinedCasing: number | null = null;
   return new Plugin<PredictState>({
     key,
     state: {
-      init: (_config, state) => read(state, words, grammar),
+      init: (_config, state) => {
+        lastCasing = null;
+        declinedCasing = null;
+        return read(state, words, grammar);
+      },
       apply(transaction, previous, _old, state) {
         const meta = transaction.getMeta(key) as PredictMeta | undefined;
         if (meta?.type === 'dismiss') return { ...previous, dismissed: true };
         if (meta?.type === 'move') return { ...previous, index: meta.index, chosen: true };
-        if (meta?.type === 'taken') return { ...read(state, words, grammar), justTaken: true };
+        if (meta?.type === 'taken') {
+          if (!meta.casing) lastCasing = null;
+          return { ...read(state, words, grammar), justTaken: true };
+        }
         if (!transaction.docChanged && !transaction.selectionSet) return previous;
         const next = read(state, words, grammar);
         return previous.dismissed && !transaction.docChanged ? { ...next, dismissed: true } : next;
@@ -176,7 +209,11 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
       },
       handleKeyDown(view, event) {
         const current = key.getState(view.state);
-        if (current?.justTaken && event.key === 'Backspace' && !event.metaKey && !event.ctrlKey && !event.altKey) return undo(view.state, view.dispatch);
+        if (current?.justTaken && event.key === 'Backspace' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          declinedCasing = lastCasing;
+          lastCasing = null;
+          return undo(view.state, view.dispatch);
+        }
         if (!current || !isActive(current) || event.metaKey || event.ctrlKey || event.altKey) return false;
         const top = current.items[current.index];
         if (!top) return false;
@@ -199,6 +236,16 @@ export function predictPlugin(grammar: Grammar, layer: PopoverLayer, extensionTy
           return true;
         }
         return false;
+      },
+      handleTextInput(view, from, to, text) {
+        if (from !== to || text.length !== 1 || !WORD_END.test(text)) return false;
+        const casing = casingBefore(view.state, from);
+        if (!casing || casing.from === declinedCasing) return false;
+        declinedCasing = null;
+        const transaction = view.state.tr.insertText(text, from, to).insertText(casing.text, casing.from, casing.to);
+        view.dispatch(closeHistory(transaction).setMeta(key, { type: 'taken', casing: true }));
+        lastCasing = casing.from;
+        return true;
       },
       handleDOMEvents: {
         blur(view, event) {

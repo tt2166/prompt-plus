@@ -79,9 +79,9 @@ const PHRASES_OF_WORDS: ReadonlyArray<string> = PLAIN_WORDS.filter((entry) => en
 
 const ABBREVIATION_BEFORE = /\b(?:mr|mrs|ms|dr|st|prof|sr|jr|vs|etc|e\.g|i\.e|no|approx)\.\s+$/i;
 
-const startsSentence = (lead: string, paragraphStart: boolean): boolean => (paragraphStart && /^[\s"'(\[\u201c\u2018]*$/.test(lead)) || (/[.!?]["')\]\u201d\u2019]?\s+["'(\[\u201c\u2018]?$/.test(lead) && !ABBREVIATION_BEFORE.test(lead));
+export const isSentenceStart = (lead: string, paragraphStart: boolean): boolean => (paragraphStart && /^[\s"'(\[\u201c\u2018]*$/.test(lead)) || (/[.!?]["')\]\u201d\u2019]?\s+["'(\[\u201c\u2018]?$/.test(lead) && !ABBREVIATION_BEFORE.test(lead));
 
-const insideCode = (segment: string): boolean => /[@/#\\:_\d]|[A-Za-z]\.[A-Za-z]/.test(/\S*$/.exec(segment)?.[0] ?? '');
+export const insideCode = (segment: string): boolean => /[@/#\\:_\d]|[A-Za-z]\.[A-Za-z]/.test(/\S*$/.exec(segment)?.[0] ?? '');
 
 function cased(word: string, typed: string, sentenceStart: boolean): string {
   if ((typed.match(/[A-Z]/g) ?? []).length > 1 && typed === typed.toUpperCase()) return word.toUpperCase();
@@ -178,11 +178,11 @@ export function createMatcher(catalog: Catalog): Matcher {
       const wanted = tail.toLowerCase();
       const phrase = PHRASES_OF_WORDS.find((entry) => entry.startsWith(wanted) && entry.length > wanted.length);
       if (!phrase) continue;
-      const text = cased(phrase, tail, startsSentence(segment.slice(0, segment.length - tail.length), paragraphStart));
+      const text = cased(phrase, tail, isSentenceStart(segment.slice(0, segment.length - tail.length), paragraphStart));
       return [{ type: 'word', text, matched: tail.length, completion: text.slice(tail.length) }, ...looseExtensions];
     }
     if (!typed || insideCode(segment)) return looseExtensions;
-    const sentenceStart = startsSentence(lead, paragraphStart);
+    const sentenceStart = isSentenceStart(lead, paragraphStart);
     const completed = completedWord();
     if (completed) {
       const text = cased(completed, typed, sentenceStart);

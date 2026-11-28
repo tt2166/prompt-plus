@@ -50,6 +50,7 @@ definePromptBox({ preset: familyPreset });
 | Press **Backspace** right after **Tab** | Gives back the words you typed. |
 | Type a kind (`ratio`, `style`) and press **Tab** | Adds that kind and opens its popover. |
 | Click a badge, or select it and press **Enter** | Opens its popover. **Esc** closes it. **Use as plain text** turns it back into words. |
+| Finish a word that starts a sentence, or a lone `i` | Gives it a capital (`hello. there` → `Hello. There`). **Backspace** right after puts your lower case back. |
 | Press **Ctrl/⌘ + Enter** | Calls `onSubmit` with the Markdown. |
 
 The engine also completes words, finishes phrases and fixes typos. It uses a 20,000-word vocabulary and a 4-gram model, and it suggests only when it is sure enough.
