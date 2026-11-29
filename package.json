@@ -5,7 +5,7 @@
   "license": "MIT",
   "author": "T (tt2166)",
   "repository": { "type": "git", "url": "git+https://github.com/tt2166/prompt-plus.git" },
-  "homepage": "https://github.com/tt2166/prompt-plus#readme",
+  "homepage": "https://ttttt.work/prompt-plus/",
   "bugs": { "url": "https://github.com/tt2166/prompt-plus/issues" },
   "keywords": ["prompt", "prompt-box", "prompt-extensions", "autocomplete", "prediction", "markdown", "web-component", "ai", "ui"],
   "type": "module",

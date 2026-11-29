@@ -2,7 +2,9 @@
 
 A prompt box for AI tools. You type plain words; the box offers the ones it knows as **prompt extensions**: a badge in the text, with a popover that holds its own control. The prompt is always plain Markdown.
 
-![Typing a prompt in Prompt+. Kai, rainy day, dusk and watercolour are each offered and taken with Tab. Then the character, the time of day and the outfit are changed in their popovers, and the Markdown below updates.](docs/demo.gif)
+**[Try it live](https://ttttt.work/prompt-plus/)**
+
+[![Typing a prompt in Prompt+. Kai, rainy day, dusk and watercolour are each offered and taken with Tab. Then the character, the time of day and the outfit are changed in their popovers, and the Markdown below updates.](docs/demo.gif)](https://ttttt.work/prompt-plus/)
 
 - **Framework-free TypeScript.** Use a function or a web component.
 - **Runs in the browser.** No server and no API calls. The word model (about 440 KB compressed) loads on demand.
