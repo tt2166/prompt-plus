@@ -123,6 +123,6 @@ export function lightScene(): LightScene {
   };
 }
 
-export function warmLightScene(): void {
-  void paintedMasks();
+export function warmArt(): Promise<void> {
+  return paintedMasks().then(() => undefined);
 }

@@ -1,4 +1,4 @@
-import { warmLightScene } from './art/light.js';
+import { warmArt } from './art/light.js';
 import { glyph } from './art/stickers.js';
 import { createAddMenu } from './controls/add-menu.js';
 import { createCatalog, type Catalog } from './core/catalog.js';
@@ -129,7 +129,7 @@ export function createPromptBox(host: HTMLElement, options: PromptBoxOptions): P
     if (pending !== null) created.setMarkdown(pending);
     pending = null;
     showPrompt(created.markdown());
-    if (catalog.kinds.some((kind) => SCENE_CONTROLS.has(kind.control))) warm = window.setTimeout(warmLightScene, WARM_AFTER_MS);
+    if (catalog.kinds.some((kind) => SCENE_CONTROLS.has(kind.control))) warm = window.setTimeout(() => void warmArt(), WARM_AFTER_MS);
   });
 
   return {

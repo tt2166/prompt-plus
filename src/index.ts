@@ -6,6 +6,7 @@ export { makeBadge, paintBadge } from './core/badge.js';
 export { badgeSticker, kindIcon, optionPortrait, optionPicture } from './core/art.js';
 export { CONTROLS } from './controls/index.js';
 export { glyph } from './art/stickers.js';
+export { warmArt } from './art/light.js';
 export { PopoverLayer } from './core/popover-layer.js';
 export type { Automation } from './core/editor.js';
 export type { Control, ControlContext, ControlView } from './controls/types.js';

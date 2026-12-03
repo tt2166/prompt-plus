@@ -86,6 +86,8 @@ All types are in [`src/types.ts`](src/types.ts). The family preset in [`src/pres
 
 `definePromptBox({ tag?, preset? })` registers `<prompt-box>`. The element has the `preset`, `value` and `box` properties and the `label`, `submit-label` and `value` attributes.
 
+`warmArt()` paints the brush textures for the scene pictures (the time-of-day scene and the places) and resolves when they are ready. A box calls it by itself half a second after it mounts. Until the textures are ready, a scene shows a flat picture with clean edges, so await `warmArt()` before an animation opens one.
+
 ## Styling
 
 Classes start with `pp-`. Colours and sizes are `--pp-*` custom properties on `.pp-scope`; override them on a parent. Give each kind its badge colour:
